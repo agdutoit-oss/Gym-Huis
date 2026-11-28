@@ -585,6 +585,15 @@
   .aiitem{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
   .aik{font-weight:800;color:var(--accent2);white-space:nowrap}
   .aisrc{font-size:11.5px;color:var(--dim);margin:6px 0 2px;line-height:1.45}
+  .ailog{margin:8px 0 2px;font-size:12.5px}
+  .ailog>summary{cursor:pointer;display:flex;gap:8px;align-items:baseline;color:var(--txt);padding:4px 0;list-style:none}
+  .ailog>summary::-webkit-details-marker{display:none}
+  .ailog>summary>span{flex:1;min-width:0;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--dim)}
+  .ailog>summary>em{font-style:normal;color:var(--dim);font-size:11px}
+  .aitrace{font-size:12px;line-height:1.5;color:var(--txt);background:var(--card2);border-radius:8px;padding:8px 10px;margin:6px 0}
+  .aitrace b{font-weight:600}
+  .aiurl{word-break:break-all;color:var(--dim)}
+  .aisay{white-space:pre-wrap;color:var(--dim);margin:2px 0 4px}
   .aibtns{display:flex;gap:8px;margin-top:8px}
   .aiparts{font-size:12px;color:var(--dim);margin:2px 0 8px 10px;border-left:2px solid var(--line);padding-left:8px}
   .aiparts div{display:flex;justify-content:space-between;gap:8px;line-height:1.6}
@@ -1420,6 +1429,7 @@
         <button class="btn ghost" onclick="clearAiKey()">Remove</button>
       </div>
       <div id="aiStatus" class="mwstatus"></div>
+      <details class="ailog" ontoggle="if(this.open)aiLogRender()" style="margin-top:10px"><summary><span>Recent lookups and how Claude worked them out</span></summary><div id="aiLogList"></div></details>
       <div class="setnote">Get a key at <b>console.anthropic.com</b> (Settings › API keys) and add some credit; it's pay as you go. Each lookup costs a few US cents, a bit more when it has to search for a brand's nutrition info. Your key is stored only on this phone and isn't included in exports.</div>
     </div>
 
@@ -5304,6 +5314,7 @@ function calEditHtml(x,i){
     <div class="cehint" id="ceEach"></div>
     ${builtin?`<div class="cehint">This food is from the built-in list, so only this entry changes.</div>`:`<label class="calchk"><input type="checkbox" id="ceRem" checked onchange="calEditHint()"> Use these numbers next time too</label>`}
     <div class="aibtns"><button class="btn primary" onclick="calEditSave(${i})">Save</button><button class="btn ghost" onclick="calEdit(-1)">Cancel</button></div>
+    ${x.aiLog?`<div id="ceHow"><button class="aino" onclick="aiLogShow(${x.aiLog})">How Claude worked this out</button></div>`:""}
   </div></div>`;
 }
 // Ingredients of a logged dish, each with its own amount box
@@ -5692,7 +5703,11 @@ Work it out like this:
 5. Multiply by the quantity, so each item's totals cover everything they ate of it.
 6. Check before answering. kcal should roughly equal 4 × protein + 4 × carbs + 9 × fat. If you changed an item, compare the total with the standard item and make sure the difference makes sense (for example, chicken breast is leaner than a beef patty, so the total should go down). Fix anything that doesn't add up.
 
-Labels in ${aiCountry} often list energy in kJ only; the kcal fields need kcal (kJ ÷ 4.184). Write "working" in kJ, because that's what the user reads.
+Units, which are the most common way to get this badly wrong:
+- Every "kcal" field is kilocalories, never kJ. Labels in ${aiCountry} often list kJ only, so divide by 4.184 (1000 kJ = 239 kcal).
+- Totals cover the whole amount eaten, never "per 100 g" or "per serving" unless that is exactly what was eaten. If a label gives per 100 g, multiply by grams ÷ 100; if it gives per serving, check how many servings were eaten.
+- For drinks, ml and g are about the same; say which you used.
+- Write "working" in kJ, because that's what the user reads. Its first line says what amount you understood (e.g. "2 × 330 ml cans"), and its last line is "= N kJ", where N is the sum of the items' kcal × 4.184.
 When you have the numbers, call log_meal once. Do not ask follow-up questions; make the most reasonable assumption and name it in "source".`;
 }
 async function aiCall(body){
@@ -5727,6 +5742,7 @@ async function aiLookup(query,prev,feedback){
     content=`${query}\n\nYou estimated this before: ${was}.${prev.source?` Your reasoning: ${prev.source}.`:""}${prev.working?.length?` Your working: ${prev.working.join("; ")}.`:""}\nThe user doesn't agree: "${feedback}"\nCheck again with that in mind, searching if it helps. If they give a number from a label, menu or app, use it unless it's clearly wrong for what they ate. Then call log_meal with the corrected numbers, and say in "source" what changed.`;
   }
   const messages=[{role:"user",content}];
+  const trace={searches:[],pages:[],found:[],text:[],model:""};   // how Claude got there, kept in the lookup log
   const body={
     model:AI_MODEL, max_tokens:16000,
     output_config:{effort:"high"},
@@ -5746,7 +5762,8 @@ async function aiLookup(query,prev,feedback){
       if(e.status===400&&/web_search|web search/i.test(e.raw)&&body.tools.length>1){body.tools=[AI_TOOL];turn--;continue;}
       throw e;
     }
-    if(res.stop_reason==="refusal")throw new Error("Claude couldn't help with that one. Try describing it differently.");
+    aiTrace(trace,res);
+    if(res.stop_reason==="refusal"){aiLogAdd({query,feedback,trace,error:"refused"});throw new Error("Claude couldn't help with that one. Try describing it differently.");}
     const call=(res.content||[]).find(b=>b.type==="tool_use"&&b.name==="log_meal");
     if(call){
       const inp=typeof call.input==="string"?JSON.parse(call.input):call.input;
@@ -5757,18 +5774,113 @@ async function aiLookup(query,prev,feedback){
       if(!items.length)throw new Error("Claude didn't find any food in that. Try again with more detail.");
       const working=Array.isArray(inp.working)?inp.working.map(w=>String(w).slice(0,160)).slice(0,10):[];
       const confidence=["official","adjusted","rough"].includes(inp.confidence)?inp.confidence:"rough";
-      return {query,items,source:String(inp.source||""),working,confidence};
+      const out={query,items,source:String(inp.source||""),working,confidence,trace};
+      aiCheck(out);
+      out.logId=aiLogAdd({query,feedback,trace,items,source:out.source,working,confidence,fixes:out.fixes,warn:out.warn});
+      return out;
     }
     if(res.stop_reason==="pause_turn"){ messages.push({role:"assistant",content:res.content}); continue; }
     const txt=(res.content||[]).filter(b=>b.type==="text").map(b=>b.text).join(" ").trim();
+    aiLogAdd({query,feedback,trace,error:txt||"no numbers"});
     throw new Error(txt?("Claude says: "+txt.slice(0,300)):"Claude didn't return any numbers. Try again.");
   }
+  aiLogAdd({query,feedback,trace,error:"took too long"});
   throw new Error("That took too long. Try again.");
+}
+// Collect what Claude searched for, which pages it read and what it said, from each response
+function aiTrace(t,res){
+  if(res.model)t.model=res.model;
+  (res.content||[]).forEach(b=>{
+    if(b.type==="server_tool_use"){
+      if(b.name==="web_search"&&b.input?.query)t.searches.push(String(b.input.query).slice(0,160));
+      if(b.name==="web_fetch"&&b.input?.url)t.pages.push(String(b.input.url).slice(0,300));
+    }else if(b.type==="web_search_tool_result"&&Array.isArray(b.content)){
+      b.content.slice(0,5).forEach(r=>{if(r?.url)t.found.push({u:String(r.url).slice(0,300),t:String(r.title||"").slice(0,120)});});
+    }else if(b.type==="text"&&b.text?.trim()){
+      t.text.push(b.text.trim().slice(0,600));
+    }
+  });
+  t.found=t.found.slice(-25); t.text=t.text.slice(-8);
+}
+// Catch the usual unit slips before they reach the log: kJ written into the kcal field,
+// and a sum in "working" that doesn't match the items.
+function aiCheck(out){
+  const fixes=[], kJ=n=>Math.round(n*4.184);
+  out.items.forEach(i=>{
+    const m=4*i.protein_g+4*i.carbs_g+9*i.fat_g;
+    if(m>40&&i.kcal>0&&Math.abs(i.kcal/(m*4.184)-1)<0.15){
+      const was=i.kcal; i.kcal=Math.round(i.kcal/4.184);
+      i.parts?.forEach(x=>{const xm=4*x.p+4*x.c+9*x.f; if(xm>5&&Math.abs(x.k/(xm*4.184)-1)<0.2)x.k=Math.round(x.k/4.184);});
+      fixes.push(`${i.name}: Claude gave ${kj(was)} kJ, but that number was already kJ, so it's ${kj(i.kcal)} kJ`);
+    }
+  });
+  const tot=out.items.reduce((t,i)=>t+i.kcal,0), last=out.working[out.working.length-1]||"";
+  const mt=last.replace(/\s/g,"").match(/=?([\d.,]+)kJ/i), sum=mt?parseFloat(mt[1].replace(/,/g,"")):0;
+  if(sum>0&&tot>0){
+    if(!fixes.length&&Math.abs(sum/tot-1)<0.05&&Math.abs(sum/kJ(tot)-1)>0.5&&out.items.length===1){
+      const i=out.items[0], was=i.kcal; i.kcal=Math.round(i.kcal/4.184);
+      fixes.push(`${i.name}: the kJ total was written as kcal, so it's ${kj(i.kcal)} kJ, not ${kj(was)} kJ`);
+    }else{
+      const now=kJ(out.items.reduce((t,i)=>t+i.kcal,0));
+      if(Math.abs(sum/now-1)>0.15)out.warn=`Claude's sum says ${Math.round(sum)} kJ, but the items add up to ${now} kJ. Tap “Don't agree” to have it checked.`;
+    }
+  }
+  if(fixes.length)out.fixes=fixes;
+}
+/* Lookup log: the last 30 Claude lookups with how each answer was reached, kept on this phone */
+const AI_LOG_KEY="hgt_claude_log_v1";
+function aiLogGet(){try{return JSON.parse(localStorage.getItem(AI_LOG_KEY)||"[]")||[];}catch(e){return [];}}
+function aiLogAdd(r){
+  const id=Date.now()+Math.floor(Math.random()*1000), log=aiLogGet();
+  const rec={id,t:new Date().toISOString(),q:r.query,fb:r.feedback||"",model:r.trace?.model||"",tr:r.trace||{},err:r.error?String(r.error).slice(0,400):"",
+    items:(r.items||[]).map(i=>({n:i.name,g:i.grams,k:i.kcal,q:i.count,p:r1(i.protein_g),f:r1(i.fat_g),c:r1(i.carbs_g),parts:i.parts})),
+    src:r.source||"",work:r.working||[],conf:r.confidence||"",fixes:r.fixes||[],warn:r.warn||""};
+  log.unshift(rec);
+  try{localStorage.setItem(AI_LOG_KEY,JSON.stringify(log.slice(0,30)));}catch(e){try{localStorage.setItem(AI_LOG_KEY,JSON.stringify(log.slice(0,10)));}catch(e2){}}
+  return id;
+}
+function aiTraceHtml(r){
+  const tr=r.tr||{}, L=[];
+  if(r.fb)L.push(`<div><b>Your note:</b> ${escH(r.fb)}</div>`);
+  if(tr.searches?.length)L.push(`<div><b>Searched for:</b></div>${tr.searches.map(x=>`<div>· ${escH(x)}</div>`).join("")}`);
+  if(tr.pages?.length)L.push(`<div><b>Read these pages:</b></div>${tr.pages.map(x=>`<div class="aiurl">· ${escH(x)}</div>`).join("")}`);
+  else if(tr.found?.length)L.push(`<div><b>Didn't open any page.</b> It worked from search results such as:</div>${tr.found.slice(0,6).map(x=>`<div class="aiurl">· ${escH(x.t||x.u)}</div>`).join("")}`);
+  if(!tr.searches?.length&&!tr.pages?.length)L.push(`<div><b>No web search.</b> It used what it already knows.</div>`);
+  if(tr.text?.length)L.push(`<div><b>What Claude said along the way:</b></div>${tr.text.map(x=>`<div class="aisay">${escH(x)}</div>`).join("")}`);
+  if(r.fixes?.length)L.push(`<div><b>The app corrected:</b></div>${r.fixes.map(x=>`<div>· ${escH(x)}</div>`).join("")}`);
+  if(r.err)L.push(`<div><b>No answer:</b> ${escH(r.err)}</div>`);
+  if(r.model)L.push(`<div class="aisrc">Model: ${escH(r.model)}</div>`);
+  return `<div class="aitrace">${L.join("")}</div>`;
+}
+function aiLogRecHtml(r){
+  const d=new Date(r.t), tot=(r.items||[]).reduce((t,i)=>t+(+i.k||0),0);
+  const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], hm=d.toTimeString().slice(0,5);
+  return `<details class="ailog"><summary><span>${escH(r.q||"")}${r.fb?" (checked again)":""}</span><b>${r.err?"no answer":kj(tot)+" kJ"}</b><em>${d.getDate()} ${M[d.getMonth()]} ${hm}</em></summary>
+    ${(r.items||[]).map(i=>`<div class="aisrc"><b>${escH(i.n)}</b>: ${i.q>1?i.q+" × · ":""}${i.g?i.g+" g · ":""}${kj(i.k)} kJ · ${Math.round(i.p)} g protein · ${Math.round(i.f)} g fat · ${Math.round(i.c)} g carbs</div>${partsHtml(i.parts)}`).join("")}
+    ${r.work?.length?`<div class="aiwork">${r.work.map(w=>`<div>${escH(w)}</div>`).join("")}</div>`:""}
+    ${r.src?`<div class="aisrc">${escH(r.src)}</div>`:""}${r.conf&&AI_CONF[r.conf]?`<div class="aiconf ${r.conf}">${AI_CONF[r.conf]}</div>`:""}${r.warn?`<div class="aiconf rough">⚠ ${escH(r.warn)}</div>`:""}
+    ${aiTraceHtml(r)}</details>`;
+}
+function aiLogRender(){
+  const el=document.getElementById("aiLogList"); if(!el)return;
+  const log=aiLogGet();
+  el.innerHTML=log.length?log.map(aiLogRecHtml).join("")+`<button class="btn ghost" style="margin-top:8px" onclick="aiLogCopy()">Copy all lookups (to send for checking)</button>`
+    :`<div class="setnote">No lookups saved yet. From v113 on, every Claude lookup is kept here with what it searched and its sum.</div>`;
+}
+function aiLogCopy(){
+  const txt=JSON.stringify(aiLogGet(),null,1);
+  (navigator.clipboard?.writeText(txt)||Promise.reject()).then(()=>toast("Copied. Paste it into the project chat."),()=>{prompt("Copy this:",txt);});
+}
+function aiLogShow(id){
+  const r=aiLogGet().find(x=>x.id===id), el=document.getElementById("ceHow"); if(!el)return;
+  el.innerHTML=r?aiLogRecHtml(r).replace("<details ","<details open "):`<div class="aisrc">This lookup is no longer in the log (it keeps the last 30).</div>`;
 }
 async function aiAsk(){
   if(aiBusy)return;
-  const q=(document.getElementById("fcFood").value||"").trim();
+  let q=(document.getElementById("fcFood").value||"").trim();
   if(!q){toast("Type what you ate first");return;}
+  const gAmt=parseFloat(document.getElementById("fcGrams")?.value);   // an amount typed in the box, not in the words
+  if(gAmt>0&&!/\d/.test(q))q+=` (${gAmt} ${isDrinkName(q)?"ml":"g"})`;
   aiResult=null;
   if(!aiKey){aiRenderNeedKey();return;}
   aiBusy=true;
@@ -5799,6 +5911,9 @@ function aiRender(){
       <div class="aik">${kj(i.kcal)}</div></div>${partsHtml(i.parts)}`).join("")}
     ${aiResult.working?.length?`<div class="aiwork">${aiResult.working.map(w=>`<div>${escH(w)}</div>`).join("")}</div>`:""}
     ${aiResult.source?`<div class="aisrc">${escH(aiResult.source)}</div>`:""}
+    ${aiResult.fixes?.length?`<div class="aiconf adjusted">✓ Fixed a unit slip: ${aiResult.fixes.map(escH).join("; ")}.</div>`:""}
+    ${aiResult.warn?`<div class="aiconf rough">⚠ ${escH(aiResult.warn)}</div>`:""}
+    ${aiResult.trace?`<details class="ailog"><summary><span>How Claude got this</span></summary>${aiTraceHtml({tr:aiResult.trace,fixes:aiResult.fixes})}</details>`:""}
     ${(()=>{const c=AI_CONF[aiResult.confidence]; return c?`<div class="aiconf ${aiResult.confidence}">${c}</div>`:"";})()}
     ${(()=>{const bad=its.filter(i=>{const m=4*i.protein_g+4*i.carbs_g+9*i.fat_g;return i.kcal>50&&Math.abs(m-i.kcal)>0.2*i.kcal;});
       return bad.length?`<div class="aiconf rough">⚠ The protein, fat and carbs don't add up to this kJ${bad.length<its.length?` for ${escH(bad[0].name)}`:""}. Tap “Don't agree” below to have it checked.</div>`:"";})()}
@@ -5871,6 +5986,7 @@ function aiAddAll(){
       unit:{kcal:i.kcal/q,p:i.protein_g/q,f:i.fat_g/q,c:i.carbs_g/q}};
     if(i.grams>0){ent.g=i.grams;ent.unit.g=i.grams/q;if(isDrinkName(i.name))ent.ml=true;}
     if(i.parts?.length)ent.parts=i.parts;
+    if(aiResult.logId)ent.aiLog=aiResult.logId;
     if(remember){rememberParts(i);rememberFood(i.name,{k:i.kcal,g:i.grams,p:i.protein_g,f:i.fat_g,parts:i.parts},q,null);}
     else if(!findFood(i.name))delete ent.food;
     day.eat.push(ent);
@@ -7288,7 +7404,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],
- data:["Save & Settings","Backup your data · v112"]};
+ data:["Save & Settings","Backup your data · v113"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
