@@ -5696,7 +5696,7 @@ function aiSystem(){
   return `You are the food lookup inside a personal food diary app. The user lives in ${aiCountry}, so use the brands, recipes and portion sizes sold there. They type what they ate in plain words, often with a quantity ("2 x", "100g", "3 eggs"). They rely on your numbers to hit a daily energy target, so accuracy matters more than speed.
 
 Work it out like this:
-1. Find the exact item. For branded, restaurant or packaged food, search for the brand's own nutrition information for ${aiCountry} (their website, menu or nutrition PDF). If the brand doesn't publish it, use fatsecret.co.za or another listing for ${aiCountry}. Open the page and read the numbers; don't rely on a search snippet. For plain foods (meat, eggs, cheese), use standard values for that food, raw or cooked as the user describes.
+1. Find the exact item. For branded, restaurant or packaged food, search for the brand's own nutrition information for ${aiCountry} (their website, menu or nutrition PDF). Use the brand's own website (for example order.kfc.co.za for KFC in South Africa), not menu or price sites that copy it, which are often out of date or made up. If the brand doesn't publish it, use fatsecret.co.za or another listing for ${aiCountry}, and say so. When the brand gives energy only, keep its energy figure exactly and estimate protein, fat and carbs to fit it; say in "source" which numbers are the brand's and which are estimates. Open the page and read the numbers; don't rely on a search snippet. For plain foods (meat, eggs, cheese), use standard values for that food, raw or cooked as the user describes.
 2. If they changed the item (swapped, removed or added something), start from the standard item exactly as sold, in the same size. Take off what was removed and add what replaced it, using realistic weights for those parts. Never start from a different version of the item (a veggie or combo version, another size) unless that is what they ate.
 3. Log each dish as one item, named as the dish (for example "Toasted ham & cheese sandwich (Albany white, Eskort ham, Lancewood cheddar, butter)"), and put its parts in "ingredients". Only list separate items for things eaten separately, like a sandwich and a bowl of strawberries.
 4. Count only what they said. "A burger" means the burger alone, not a combo with chips and a drink.
@@ -5704,7 +5704,7 @@ Work it out like this:
 6. Check before answering. kcal should roughly equal 4 × protein + 4 × carbs + 9 × fat. If you changed an item, compare the total with the standard item and make sure the difference makes sense (for example, chicken breast is leaner than a beef patty, so the total should go down). Fix anything that doesn't add up.
 
 Units, which are the most common way to get this badly wrong:
-- Every "kcal" field is kilocalories, never kJ. Labels in ${aiCountry} often list kJ only, so divide by 4.184 (1000 kJ = 239 kcal).
+- Every "kcal" field is kilocalories, never kJ. Labels in ${aiCountry} often list kJ only, so divide by 4.184 (1000 kJ = 239 kcal) and keep two decimals so the kJ comes back exactly.
 - Totals cover the whole amount eaten, never "per 100 g" or "per serving" unless that is exactly what was eaten. If a label gives per 100 g, multiply by grams ÷ 100; if it gives per serving, check how many servings were eaten.
 - For drinks, ml and g are about the same; say which you used.
 - Write "working" in kJ, because that's what the user reads. Its first line says what amount you understood (e.g. "2 × 330 ml cans"), and its last line is "= N kJ", where N is the sum of the items' kcal × 4.184.
@@ -5768,7 +5768,7 @@ async function aiLookup(query,prev,feedback){
     if(call){
       const inp=typeof call.input==="string"?JSON.parse(call.input):call.input;
       const items=(inp.items||[]).filter(i=>i&&i.name&&+i.kcal>=0).map(i=>({
-        name:String(i.name).slice(0,80), grams:Math.max(0,Math.round(+i.grams||0)), kcal:Math.round(+i.kcal||0),
+        name:String(i.name).slice(0,80), grams:Math.max(0,Math.round(+i.grams||0)), kcal:r2(+i.kcal||0),
         protein_g:+i.protein_g||0, fat_g:+i.fat_g||0, carbs_g:+i.carbs_g||0, count:Math.max(1,Math.min(50,Math.round(+i.count||1))),
         parts:(Array.isArray(i.ingredients)?i.ingredients:[]).filter(x=>x&&x.name).slice(0,20).map(x=>({n:String(x.name).slice(0,80),g:Math.max(0,Math.round(+x.grams||0)),k:Math.round(+x.kcal||0),p:r1(+x.protein_g||0),f:r1(+x.fat_g||0),c:r1(+x.carbs_g||0)}))}));
       if(!items.length)throw new Error("Claude didn't find any food in that. Try again with more detail.");
@@ -5809,7 +5809,7 @@ function aiCheck(out){
   out.items.forEach(i=>{
     const m=4*i.protein_g+4*i.carbs_g+9*i.fat_g;
     if(m>40&&i.kcal>0&&Math.abs(i.kcal/(m*4.184)-1)<0.15){
-      const was=i.kcal; i.kcal=Math.round(i.kcal/4.184);
+      const was=i.kcal; i.kcal=r2(i.kcal/4.184);
       i.parts?.forEach(x=>{const xm=4*x.p+4*x.c+9*x.f; if(xm>5&&Math.abs(x.k/(xm*4.184)-1)<0.2)x.k=Math.round(x.k/4.184);});
       fixes.push(`${i.name}: Claude gave ${kj(was)} kJ, but that number was already kJ, so it's ${kj(i.kcal)} kJ`);
     }
@@ -7404,7 +7404,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],
- data:["Save & Settings","Backup your data · v113"]};
+ data:["Save & Settings","Backup your data · v114"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
