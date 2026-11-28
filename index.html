@@ -5689,7 +5689,7 @@ const AI_TOOL={
       }},
       source:{type:"string",description:"One short line: where the numbers come from and any assumption made, e.g. 'KFC SA nutrition info, minus garnish and cheese'"},
       working:{type:"array",items:{type:"string"},description:"The sum, one short step per line, in kJ, so the user can check it at a glance. E.g. ['King Steer Burger (beef), Steers SA: 2736 kJ','minus 2 beef patties (200 g): −1300 kJ','plus 2 grilled chicken fillets (220 g): +760 kJ','= 2196 kJ']. For a plain food, one line such as 'Ribeye, raw: 1218 kJ per 100 g × 250 g = 3045 kJ'."},
-      confidence:{type:"string",enum:["official","adjusted","rough"],description:"official: the brand's or a label's numbers for exactly this item. adjusted: official numbers for the standard item, changed for what was added or removed. rough: no reliable source found, typical values used."}
+      confidence:{type:"string",enum:["official","adjusted","rough"],description:"official: numbers read on the brand's own site, the product label or a retailer's copy of the label, for exactly this item (never a third-party menu or calorie site). adjusted: official numbers for the standard item, changed for what was added or removed. rough: no reliable source found, typical values used."}
     },
     required:["items","source","working","confidence"],
     additionalProperties:false
@@ -5699,7 +5699,13 @@ function aiSystem(){
   return `You are the food lookup inside a personal food diary app. The user lives in ${aiCountry}, so use the brands, recipes and portion sizes sold there. They type what they ate in plain words, often with a quantity ("2 x", "100g", "3 eggs"). They rely on your numbers to hit a daily energy target, so accuracy matters more than speed.
 
 Work it out like this:
-1. Find the exact item. For branded, restaurant or packaged food, search for the brand's own nutrition information for ${aiCountry} (their website, menu or nutrition PDF). Use the brand's own website (for example order.kfc.co.za/nutrition-allergen for KFC in South Africa, which lists kJ for every item), not menu or price sites that copy it, which are often out of date or made up. If the brand doesn't publish it, use fatsecret.co.za or another listing for ${aiCountry}, and say so. When the brand gives energy only, keep its energy figure exactly and estimate protein, fat and carbs to fit it; say in "source" which numbers are the brand's and which are estimates. Open the page and read the numbers; don't rely on a search snippet. For plain foods (meat, eggs, cheese), use standard values for that food, raw or cooked as the user describes.
+1. Find the exact item. Sources, best first:
+   a. The brand's own website, app menu or nutrition PDF for ${aiCountry} (e.g. order.kfc.co.za/nutrition-allergen for KFC, which lists kJ for every item). Restaurant sites are often apps; if a page shows no numbers, search for the brand's nutrition or allergen page or PDF on its own domain.
+   b. For packaged food, the label: the product's page at a ${aiCountry} retailer (Woolworths, Checkers, Pick n Pay, Spar) usually shows the nutrition table.
+   c. Only if neither has it: a nutrition database (fatsecret.co.za, the SA Food Composition Tables), and say so.
+   Never use menu, price or "calories" sites that aren't the brand's own (names like brandmenu.co.za, brand-menus, brandmenuprice, "[brand] calories guide"). They copy menus and invent nutrition numbers, often far too high. If such a site is all you find, treat the item as having no official number.
+   When the brand gives energy only, keep its energy figure exactly and estimate protein, fat and carbs to fit it. In "source", name the site you took the numbers from and which numbers are the brand's and which are estimates.
+   Open the page and read the numbers; don't rely on a search snippet. For plain foods (meat, eggs, cheese), use standard values for that food, raw or cooked as the user describes.
 2. If they changed the item (swapped, removed or added something), start from the standard item exactly as sold, in the same size. Take off what was removed and add what replaced it, using realistic weights for those parts. Never start from a different version of the item (a veggie or combo version, another size) unless that is what they ate.
 3. Log each dish as one item, named as the dish (for example "Toasted ham & cheese sandwich (Albany white, Eskort ham, Lancewood cheddar, butter)"), and put its parts in "ingredients". Only list separate items for things eaten separately, like a sandwich and a bowl of strawberries.
 4. Count only what they said. "A burger" means the burger alone, not a combo with chips and a drink.
@@ -7407,7 +7413,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],
- data:["Save & Settings","Backup your data · v115"]};
+ data:["Save & Settings","Backup your data · v116"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
