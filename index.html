@@ -602,6 +602,11 @@
   @keyframes aispin{to{transform:rotate(360deg)}}
   .fcrow{display:flex;gap:8px;margin-bottom:8px}
   .fcrow .fcg{flex:0 0 84px;text-align:center}
+  .fcfw{position:relative;flex:1;min-width:0;display:flex}
+  .fcfw .calinput{padding-right:40px}
+  .fcclr{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:none;background:none;color:var(--dim);font-size:22px;line-height:1;cursor:pointer;padding:0}
+  #fcFood:placeholder-shown+.fcclr{display:none}
+  #fcOtherRow .fcg{flex:1;text-align:left}
   .fcplus{flex:0 0 46px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--accent2);font-size:26px;font-weight:600;line-height:1;cursor:pointer;padding:0}
   .fcplus.on{border-color:var(--accent2)}
   .fcplusmenu{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
@@ -1234,8 +1239,7 @@
       <div id="mbBox"></div>
       <div class="fdhead" id="fcHead">What did you eat?</div>
       <div class="fcrow">
-        <input type="text" id="fcFood" class="calinput" placeholder="e.g. ribeye 250g, 2 castle lite" autocomplete="off" oninput="fcInput()" onfocus="fcInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();fcEnter();}">
-        <input type="text" inputmode="decimal" id="fcGrams" class="calinput fcg" placeholder="g / ml" oninput="fcGramsTyped()" onkeydown="if(event.key==='Enter'){event.preventDefault();fcAdd();}">
+        <div class="fcfw"><input type="text" id="fcFood" class="calinput" placeholder="e.g. ribeye 250g, 2 castle lite" autocomplete="off" oninput="fcInput()" onfocus="fcInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();fcEnter();}"><button class="fcclr" aria-label="Clear" onclick="fcClear()">×</button></div>
         <button class="fcplus" id="fcPlusBtn" aria-label="Add a food from its label" onclick="fcPlusToggle()">+</button>
       </div>
       <div id="fcPlusMenu" class="fcplusmenu" style="display:none">
@@ -1252,6 +1256,7 @@
       <div id="fcAi"></div>
       <div id="fcWt" class="fcwt"></div>
       <div id="fcUnits" class="fcunits"></div>
+      <div id="fcOtherRow" class="fcrow" style="display:none"><input type="text" inputmode="decimal" id="fcGrams" class="calinput fcg" placeholder="g / ml" oninput="fcGramsTyped()" onkeydown="if(event.key==='Enter'){event.preventDefault();fcAdd();}"></div>
       <div id="fcParts" class="fcparts"></div>
       <div id="fcPreview" class="fcprev"></div>
       <div id="fcEdit"></div>
@@ -6217,10 +6222,24 @@ function fcScore(f,words){
   score+=FOOD_BOOST[f.n]||0;
   return score;
 }
+// v110: the ingredients of your saved meals (the roll in a hot dog) can be found and logged on their own.
+// They only exist inside the meal, so they are worked out per 100 g from the meal's amounts.
+function partFoods(){
+  const seen=new Set(allFoods().map(f=>f.n.toLowerCase())), out=[];
+  myFoods.forEach(m=>(m.parts||[]).forEach(o=>{
+    const key=String(o.n||"").toLowerCase(), q=m.partsQ||1;
+    if(!key||seen.has(key)||!(o.g>0))return; seen.add(key);
+    const f=o.each?{n:o.n,c:"My foods",k:r2((+o.k||0)/o.g),p:r1((+o.p||0)/o.g),f:r1((+o.f||0)/o.g),each:true}
+      :{n:o.n,c:"My foods",k:r2((+o.k||0)/o.g*100),p:r1((+o.p||0)/o.g*100),f:r1((+o.f||0)/o.g*100),u:[Math.round(o.g/q*10)/10,"serving"]};
+    if(!o.each&&(o.ml||isDrinkName(o.n)))f.ml=true;
+    out.push(f);
+  }));
+  return out;
+}
 function fcMatches(q){
   const words=q.split(" ").filter(w=>w&&!FC_STOP.has(w));
   if(!words.length)return [];
-  return allFoods().map(f=>({f,s:fcScore(f,words)})).filter(x=>x.s>=0)
+  return allFoods().concat(partFoods()).map(f=>({f,s:fcScore(f,words)})).filter(x=>x.s>=0)
     .sort((a,b)=>b.s-a.s||a.f.n.length-b.f.n.length).slice(0,6).map(x=>x.f);
 }
 function fcInput(){
@@ -6236,13 +6255,22 @@ function fcInput(){
     : "";
   fcRender();
 }
+let fcOther=false;   // v110: the amount box is hidden until "other amount" is tapped
+function fcOtherToggle(){fcOther=!fcOther;fcRender();if(fcOther)document.getElementById("fcGrams").focus();}
+function fcClear(){
+  fcSel=null;fcWt=null;fcNum=null;fcSize=null;fcGramsManual=false;fcOther=false;fpRows=null;
+  const el=document.getElementById("fcFood"); el.value=""; document.getElementById("fcGrams").value="";
+  document.getElementById("fcSuggest").innerHTML=""; fcRender(); fpRender(); el.focus();
+}
 function fcEnter(){
   if(fcSel){fcAdd();return;}
   const first=fcMatches(fcParse(document.getElementById("fcFood").value).q)[0];
   if(first)fcPick(first.n); else aiAsk();
 }
 function fcPick(name){
-  const f=findFood(name); if(!f)return;
+  let f=findFood(name);
+  if(!f){f=partFoods().find(x=>x.n===name); if(!f)return; myFoods.unshift(f); saveMyFoods();}   // an ingredient becomes a food of its own
+  fcOther=!!f.dw;
   fcSel=f; fcWt=fcYield(f)?(fcLastWt(f.n)||fcNative(f)):null; fpInit(f); fcEditOpen=false;
   const el=document.getElementById("fcFood"); el.value=f.n;
   document.getElementById("fcSuggest").innerHTML="";
@@ -6288,12 +6316,13 @@ function fcRender(){
   if(btn)btn.textContent=mb?"Add to the meal":`Add to ${dayLabel(selKey).toLowerCase()==="today"?"today":dayLabel(selKey)}`;
   const hd=document.getElementById("fcHead"); if(hd)hd.textContent=mb?"Or add one ingredient":"What did you eat?";
   const fe=document.getElementById("fcFood"); if(fe)fe.placeholder=mb?"e.g. white bread 70g, ham, cheddar":"e.g. ribeye 250g, 2 castle lite";
+  const oRow=document.getElementById("fcOtherRow"); if(oRow)oRow.style.display=fcSel&&fcOther?"flex":"none";
   const wtEl=document.getElementById("fcWt");
   if(wtEl)wtEl.innerHTML=fcSel&&fcYield(fcSel)?`<span>Weighed</span>${["cooked","raw"].map(w=>`<button class="${fcWt===w?"on":""}" onclick="fcSetWt('${w}')">${w==="raw"?"Raw":"Cooked"}</button>`).join("")}`:"";
   if(!fcSel){
     if(gEl)gEl.placeholder="g / ml";
     units.innerHTML="";
-    prev.innerHTML=mb?`Type an ingredient, pick it from the list and enter the amount, then tap Add to the meal. Do that for each one.`:`Type what you ate. Pick a food from the list and enter the grams, or tap ✨ Ask Claude for anything else, like a takeaway meal.`;
+    prev.innerHTML=mb?`Type an ingredient, pick it from the list and enter the amount, then tap Add to the meal. Do that for each one.`:`Type what you ate. Pick a food from the list and tap an amount, or tap ✨ Ask Claude for anything else, like a takeaway meal.`;
     return;
   }
   const u=fcUnitOf(fcSel), sz=fcSizesOf(fcSel), uo=uoM(fcSel);
@@ -6311,7 +6340,7 @@ function fcRender(){
   }else opts=(uo==="ml"?[125,250,330,350,500,750]:[100,150,200,250,300,400]).map(n=>[n,`${n} ${uo}`]);
   const last=!fcSel.each&&fcLastAmount(fcSel.n);
   if(last&&!opts.some(([v])=>Math.abs(v-last)<=Math.max(2,v*0.02)))opts=[[last,`last time ${last} ${uo}`],...opts];
-  units.innerHTML=opts.map(([v,l])=>`<button class="chip ${g&&Math.abs(g-v)<0.05?"on":""}" onclick="fcSetGrams(${v})">${l}</button>`).join("");
+  units.innerHTML=opts.map(([v,l])=>`<button class="chip ${g&&Math.abs(g-v)<0.05?"on":""}" onclick="fcSetGrams(${v})">${l}</button>`).join("")+`<button class="chip ${fcOther?"on":""}" onclick="fcOtherToggle()">other amount</button>`;
   if(!g||g<=0){
     prev.innerHTML=fcSel.each?`<b>${escH(fcSel.n)}</b>: ${kj(fcSel.k)} kJ each. How many?`:`<b>${escH(fcSel.n)}</b>: ${kj(fcSel.k)} kJ per 100 ${uo}. How much did you have?`;
     return;
@@ -6329,7 +6358,7 @@ function fcAdd(){
     if(first){fcPick(first.n);} else {toast("Pick a food first");return;}
   }
   const g=parseFloat(document.getElementById("fcGrams").value);
-  if(!g||g<=0){toast("Enter an amount");document.getElementById("fcGrams").focus();return;}
+  if(!g||g<=0){toast("Enter an amount");fcOther=true;fcRender();document.getElementById("fcGrams").focus();return;}
   const wt=fcYield(fcSel)?fcWt:null;
   if(mb){
     const r=fcCalc(fcSel,g,wt), b={n:fcSel.n,g:fcSel.each?g:Math.round(g),k:r2(r.k),p:r1(r.p),f:r1(r.f)};
@@ -6354,7 +6383,7 @@ function fcAdd(){
   saveCal();
   toast(`+${kj(r.k)} kJ · ${fcSel.n}`);
   }
-  fcSel=null;fcWt=null;fcNum=null;fcGramsManual=false;fpRows=null;
+  fcSel=null;fcWt=null;fcNum=null;fcGramsManual=false;fcOther=false;fpRows=null;
   document.getElementById("fcFood").value="";
   document.getElementById("fcGrams").value="";
   document.getElementById("fcSuggest").innerHTML="";
@@ -6568,7 +6597,7 @@ function fcTotal(g){
 }
 function fpDwIn(){const v=parseFloat(document.getElementById("fpDw")?.value);fpDw=v>0?v:0;fpSaveVis();fpShare();fcRender();}
 function fpShare(){const el=document.getElementById("fpShare");if(!el)return;const g=parseFloat(document.getElementById("fcGrams")?.value);
-  el.textContent=fpDw>0?(g>0?`Your ${Math.round(g)} g is ${Math.round(g/fpDw*100)}% of the dish.`:"Weigh your portion and type it in the grams box above."):"Weigh the whole cooked dish and type its weight here.";}
+  el.textContent=fpDw>0?(g>0?`Your ${Math.round(g)} g is ${Math.round(g/fpDw*100)}% of the dish.`:"Weigh your portion and type it in the amount box above."):"Weigh the whole cooked dish and type its weight here.";}
 function fpSaveVis(){const el=document.getElementById("fpSaveRow");if(el)el.style.display=fpChanged()?"flex":"none";}
 function fpRender(){
   const box=document.getElementById("fcParts"); if(!box)return;
@@ -7258,7 +7287,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["History","Your sessions, progress & weekly frequency"],
- data:["Save & Settings","Backup your data · v109"]};
+ data:["Save & Settings","Backup your data · v110"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
