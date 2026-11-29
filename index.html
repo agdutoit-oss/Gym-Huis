@@ -718,6 +718,8 @@
   .eqchips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
   .eqchips button{font:inherit;font-size:12.5px;padding:5px 11px;border-radius:20px;background:rgba(232,80,46,.13);color:var(--accent2);font-weight:700;border:none;cursor:pointer}
   #v-equip .eqgrp{scroll-margin-top:70px;font-size:11px;margin:18px 0 8px}
+  .gyeqic{display:block;height:28px}
+  .gyeqic svg{height:30px;margin-top:-2px;width:auto;display:block}
   .fdtile.wide{grid-column:span 2;min-height:0;flex-direction:row;align-items:center;gap:12px}
   .fdtile.wide i{margin:0}
   .fdtile.wide div{display:flex;flex-direction:column}
@@ -7475,7 +7477,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v120"]};
+ data:["Save & Settings","Backup your data · v121"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -7692,7 +7694,7 @@ function renderGym(){
     ${tile("🏋️","Train","Your week: pick a day and start","gyOpen('train')")}
     ${tile("📅","Plan","Your plans, change a day, one-off workout","gyOpen('plan')")}
     ${tile("📚","Library",`All ${LIB.length} exercises by muscle`,"gyOpen('lib')")}
-    <button class="fdtile eqt" onclick="eqOpen()"><span class="eqpic">${eqTileFace()}</span><span class="eqtx"><b>Equipment</b><span>${nEq} pieces of kit · what each one trains</span></span></button>
+    ${tile(`<span class="gyeqic">${eqTileFace()}</span>`,"Equipment",`${nEq} pieces of kit · what each one trains`,"eqOpen()")}
     ${tile("📸","Progress",pgTileSub(),"pgOpenView('home')")}
     ${tile("🕘","History",gyHistSub(),"histSub='sessions';switchView('history')")}
   </div>`;
@@ -7737,7 +7739,7 @@ function eqPic(id){return eqPh[id]?`<img src="${eqPh[id]}" alt="">`:eqArt(id);}
 function eqList(){return EQ_ORDER.map(id=>EQUIP.find(x=>x[0]===id)).filter(Boolean).concat(EQUIP.filter(x=>!EQ_ORDER.includes(x[0])));}
 function eqExercises(id){return LIB.filter(e=>(EX_EQ[e.n]||[]).includes(id));}
 // the face of the Equipment tile on Gym home: always the Smith drawing
-function eqTileFace(){return eqArt("squatrack");} // v120: Arné wants the drawing on the tile, even with own photos
+function eqTileFace(){return eqArt("squatrack").replace('stroke-width="3"','stroke-width="6"');} // v120: Arné wants the drawing on the tile, even with own photos
 function eqOpen(id){eqCur=id||null;if(!document.getElementById("v-equip").classList.contains("on"))switchView("equip");else{renderEquip();window.scrollTo(0,0);}}
 function renderEquip(){
   const el=document.getElementById("eqPage");if(!el)return;
