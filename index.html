@@ -705,6 +705,19 @@
   .fdtile.hero i{margin:0;font-size:30px}
   .fdtile.hero div{display:flex;flex-direction:column}
   .fdtile.hero b{font-size:16px}
+  .fdtile.eqt{padding:0;overflow:hidden;gap:0}
+  .fdtile.eqt .eqpic{display:flex;align-items:center;justify-content:center;height:92px;background:var(--card2);border-bottom:1px solid var(--line)}
+  .fdtile.eqt .eqpic svg{width:96px;height:72px}
+  .fdtile.eqt .eqpic img{width:100%;height:100%;object-fit:cover}
+  .fdtile.eqt .eqtx{display:flex;flex-direction:column;gap:2px;padding:9px 12px 12px;color:var(--txt);font-size:inherit}
+  .fdtile.eqt .eqtx span{font-size:12px;color:var(--dim)}
+  .eqbig{height:200px;border-radius:16px;background:var(--card2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .eqbig svg{width:220px;height:165px}
+  .eqbig img{width:100%;height:100%;object-fit:cover}
+  .eqphrow{display:flex;gap:16px;justify-content:center;margin:4px 0 8px}
+  .eqchips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+  .eqchips button{font:inherit;font-size:12.5px;padding:5px 11px;border-radius:20px;background:rgba(232,80,46,.13);color:var(--accent2);font-weight:700;border:none;cursor:pointer}
+  #v-equip .eqgrp{scroll-margin-top:70px;font-size:11px;margin:18px 0 8px}
   .fdtile.wide{grid-column:span 2;min-height:0;flex-direction:row;align-items:center;gap:12px}
   .fdtile.wide i{margin:0}
   .fdtile.wide div{display:flex;flex-direction:column}
@@ -1200,6 +1213,12 @@
 
   <!-- GYM home (v91): today's workout + Train, Plan, Library tiles -->
   <div class="view" id="v-gym"><div id="gymHome"></div></div>
+
+  <!-- EQUIPMENT (v118): your kit, each with a picture and the exercises it supports by muscle -->
+  <div class="view" id="v-equip">
+    <div class="fdbar" id="gyBar-equip"><button class="eqback" onclick="gyBack('equip')">‹ Back</button><div class="fdttl" id="gyTtl-equip">Equipment</div></div>
+    <div id="eqPage"></div>
+  </div>
 
   <!-- PROGRESS (v95): 360º view, photo shoot, weight and measurements. Photos stay on this phone (IndexedDB) -->
   <div class="view" id="v-prog">
@@ -3163,6 +3182,7 @@ function quickAdd(name,btn){
   const idx=arr.findIndex(x=>x.n===name);
   if(idx>=0){arr.splice(idx,1);toast(`Removed from ${DAYNAMES[curDay]}`);}
   else{arr.push({n:name});toast(`Added to ${DAYNAMES[curDay]}`);}
+  if(btn&&btn.closest("#v-equip")){btn.classList.toggle("added",idx<0);btn.textContent=idx<0?"✓":"+";}
   save();renderLib();renderPlan();renderDaySelect();
   if(typeof renderMoveBrowse==="function")renderMoveBrowse();
 }
@@ -7451,11 +7471,11 @@ function loadFood(){try{
 }
 
 /* ---------------- NAV ---------------- */
-const GYM_VIEWS=["gym","plan","train","lib","prog","history"];
+const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
- history:["Gym",""],
- data:["Save & Settings","Backup your data · v117"]};
+ history:["Gym",""],equip:["Gym",""],
+ data:["Save & Settings","Backup your data · v118"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -7558,7 +7578,7 @@ function fdRenderWeigh(){
     return `<div class="fitem"><div class="fi-info"><div class="fi-n">${w.kg} kg</div><div class="fi-m2">${d.getDate()} ${M[d.getMonth()]} ${d.getFullYear()}</div></div>${df!==null?`<div style="font-weight:700;font-size:13px;color:${df<=0?"var(--good)":"var(--amber)"}">${df>0?"+":""}${df.toFixed(1)}</div>`:""}</div>`;}).join("");
 }
 function switchView(v){
-  ["gym","plan","train","lib","prog","timer","history","data"].forEach(x=>{
+  ["gym","plan","train","lib","prog","timer","history","data","equip"].forEach(x=>{
     const view=document.getElementById("v-"+x);
     if(view)view.classList.toggle("on",x===v);
     const btn=document.getElementById("nav-"+x);
@@ -7574,6 +7594,7 @@ function switchView(v){
   if(v==="gym")renderGym();
   if(v==="prog"){if(pgSub==="home"||!pgDay)pgSub=pgSub||"home";renderProg();}
   if(v==="lib")renderLib();
+  if(v==="equip")renderEquip();
   window.scrollTo({top:0,behavior:"smooth"});
   if(v==="train"){renderTrain();}
   if(v==="data"){initMwUI();initAiUI();}
@@ -7595,6 +7616,7 @@ function gyBack(v){
   if(v==="train"&&trainSub==="day"){trainSub="week";renderTrain();return;}
   if(v==="plan"&&planView!=="week"){setPlanView("week");return;}
   if(v==="lib"&&!libIsHome()){libAll=false;clearLibAll();return;}
+  if(v==="equip"&&eqCur){eqCur=null;renderEquip();return;}
   if(v==="prog"&&pgSub!=="home"){pgSub=pgSub==="shoot"||(pgSub==="compare"&&pgCmpFrom==="day")?"day":"home";renderProg();window.scrollTo(0,0);return;}
   switchView("gym");
 }
@@ -7664,15 +7686,93 @@ function renderGym(){
         <button class="btn ghost gygo" style="font-size:15px;padding:12px" onclick="gyStartDay(${nx})">▶ Train ${DAYNAMES[nx]}'s workout anyway</button>`:""}</div>`;
     }
   });
-  const tile=(ic,b,sub,on)=>`<button class="fdtile wide" onclick="${on}"><i>${ic}</i><div><b>${b}</b><span>${sub}</span></div></button>`;
+  const tile=(ic,b,sub,on)=>`<button class="fdtile" onclick="${on}"><i>${ic}</i><b>${b}</b><span>${sub}</span></button>`;
+  const nEq=EQUIP.filter(q=>q[0]!=="floor").length;
   el.innerHTML=card+`<div class="fdtiles">
     ${tile("🏋️","Train","Your week: pick a day and start","gyOpen('train')")}
     ${tile("📅","Plan","Your plans, change a day, one-off workout","gyOpen('plan')")}
     ${tile("📚","Library",`All ${LIB.length} exercises by muscle`,"gyOpen('lib')")}
+    <button class="fdtile eqt" onclick="eqOpen()"><span class="eqpic">${eqTileFace()}</span><span class="eqtx"><b>Equipment</b><span>${nEq} pieces of kit · what each one trains</span></span></button>
     ${tile("📸","Progress",pgTileSub(),"pgOpenView('home')")}
     ${tile("🕘","History",gyHistSub(),"histSub='sessions';switchView('history')")}
   </div>`;
 }
+/* ---- v118: Equipment page. Each piece of kit with a picture (a drawing, or Arné's own photo)
+   and the Library exercises it supports, grouped by muscle. Own photos stay on this phone:
+   IndexedDB "gymhuis-equip", store "photos", key = equipment id, value {blob, ts}. ---- */
+const EQ_ORDER=["squatrack","stack","legmachine","preacher","benchpress","bench","barbell","dumbbells","tower","kettlebell","bands","abwheel","bag","rope","bike","treadmill","floor"];
+const EQ_ART=(()=>{const A='fill="var(--accent)" stroke="none"',T='stroke-width="7"';return{
+ squatrack:`<path d="M25 10V82M95 10V82M25 10H95M14 82H36M84 82H106M20 62H40M80 62H100"/><path d="M36 10V82M84 10V82" stroke-width="1.6"/><path d="M10 40H110"/><rect x="13" y="28" width="7" height="24" rx="2" ${A}/><rect x="100" y="28" width="7" height="24" rx="2" ${A}/>`,
+ stack:`<path d="M30 8V84M90 8V84M30 8H90M20 84H100"/><rect x="50" y="52" width="20" height="28" rx="2" ${A}/><path d="M50 59H70M50 66H70M50 73H70" stroke="var(--card)" stroke-width="1.5"/><path d="M60 8V52M36 18L18 44M84 74L104 60" stroke-width="1.6"/><circle cx="36" cy="14" r="4"/><circle cx="84" cy="78" r="4"/><circle cx="84" cy="14" r="4"/><circle cx="36" cy="78" r="4"/><path d="M12 44H24M100 56L108 64"/>`,
+ legmachine:`<path d="M14 86H106M55 60V86M40 54L32 16"/><path d="M34 56H74" ${T}/><path d="M80 56L90 76"/><circle cx="80" cy="56" r="3.5"/><circle cx="91" cy="78" r="6" ${A}/><circle cx="84" cy="44" r="5.5" ${A}/><path d="M80 56L84 44"/>`,
+ preacher:`<path d="M28 84H106M60 40V84M92 62V84"/><path d="M40 50L76 30" ${T} stroke="var(--accent)"/><path d="M78 62H104" ${T}/><path d="M18 46H50" stroke-width="2"/><rect x="14" y="40" width="5" height="12" rx="1.5" ${A}/><rect x="49" y="40" width="5" height="12" rx="1.5" ${A}/>`,
+ benchpress:`<path d="M34 60H96" ${T}/><path d="M40 60V84M90 60V84M28 84H102M22 18V84M16 84H30M22 30H30"/><circle cx="22" cy="26" r="11" ${A}/><circle cx="22" cy="26" r="3" fill="var(--card)" stroke="none"/>`,
+ bench:`<path d="M38 64H62M62 64L92 24" ${T}/><path d="M28 84H102M42 64L38 84M86 84L74 46M62 64V84"/>`,
+ barbell:`<path d="M6 45H114"/><rect x="18" y="25" width="8" height="40" rx="2" ${A}/><rect x="28" y="31" width="6" height="28" rx="2" ${A}/><rect x="86" y="31" width="6" height="28" rx="2" ${A}/><rect x="94" y="25" width="8" height="40" rx="2" ${A}/><path d="M36 40V50M84 40V50"/>`,
+ dumbbells:`<path d="M24 34H62M58 62H98"/><rect x="18" y="22" width="9" height="24" rx="2" ${A}/><rect x="59" y="22" width="9" height="24" rx="2" ${A}/><rect x="52" y="50" width="9" height="24" rx="2" ${A}/><rect x="95" y="50" width="9" height="24" rx="2" ${A}/>`,
+ tower:`<path d="M38 12V84M82 12V84M24 12H96M22 84H52M68 84H98M82 46H104M38 46H16"/><rect x="52" y="28" width="16" height="28" rx="3" ${A}/>`,
+ kettlebell:`<path d="M44 44C42 14 78 14 76 44" stroke-width="6"/><circle cx="60" cy="60" r="24" ${A}/><path d="M42 80H78" stroke-width="4"/>`,
+ bands:`<ellipse cx="60" cy="45" rx="44" ry="16" stroke="var(--accent)" stroke-width="5"/><ellipse cx="60" cy="45" rx="30" ry="28" transform="rotate(35 60 45)" stroke-width="4"/>`,
+ abwheel:`<circle cx="60" cy="48" r="28"/><circle cx="60" cy="48" r="20" ${A}/><path d="M18 48H102" stroke-width="6"/>`,
+ bag:`<path d="M60 4V16M50 16L60 8L70 16"/><rect x="44" y="16" width="32" height="68" rx="12" ${A}/><path d="M44 30H76M44 70H76" stroke="var(--card)" stroke-width="2"/>`,
+ rope:`<path d="M24 14V34M96 14V34" stroke-width="7"/><path d="M24 34C24 100 96 100 96 34" stroke="var(--accent)" stroke-width="3"/>`,
+ bike:`<circle cx="34" cy="64" r="14" ${A}/><circle cx="34" cy="64" r="4" fill="var(--card)" stroke="none"/><path d="M16 86H104M34 64L74 62M74 62L80 26M70 24H92M74 62L84 86M40 54L46 22M38 20H56M26 86L34 78"/>`,
+ treadmill:`<path d="M12 76L96 64" ${T}/><path d="M10 84H104M96 64L88 18M84 30L66 36M24 76V84M90 66V84"/><rect x="74" y="10" width="26" height="12" rx="3" ${A}/>`,
+ floor:`<rect x="8" y="72" width="104" height="7" rx="3" ${A}/><circle cx="24" cy="50" r="7"/><path d="M31 54L92 64M36 56L36 72M92 64L94 72"/>`
+};})();
+function eqArt(id){return `<svg viewBox="0 0 120 90" fill="none" stroke="var(--txt)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${EQ_ART[id]||EQ_ART.floor}</svg>`;}
+let eqDB=null, eqPh={}, eqCur=null, eqLoaded=false;
+function eqOpenDB(){return new Promise((res,rej)=>{if(eqDB)return res(eqDB);if(!window.indexedDB)return rej(new Error("no idb"));
+  const r=indexedDB.open("gymhuis-equip",1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("photos"))r.result.createObjectStore("photos");};
+  r.onsuccess=()=>{eqDB=r.result;res(eqDB);};r.onerror=()=>rej(r.error);});}
+function eqStore(mode){return eqOpenDB().then(db=>db.transaction("photos",mode).objectStore("photos"));}
+async function eqLoad(){
+  try{const st=await eqStore("readonly");
+    await new Promise((res,rej)=>{const c=st.openCursor();c.onsuccess=()=>{const cur=c.result;if(!cur)return res();
+      if(cur.value&&cur.value.blob)eqPh[String(cur.key)]=URL.createObjectURL(cur.value.blob);cur.continue();};c.onerror=()=>rej(c.error);});
+  }catch(e){}
+  eqLoaded=true;
+}
+function eqPic(id){return eqPh[id]?`<img src="${eqPh[id]}" alt="">`:eqArt(id);}
+function eqList(){return EQ_ORDER.map(id=>EQUIP.find(x=>x[0]===id)).filter(Boolean).concat(EQUIP.filter(x=>!EQ_ORDER.includes(x[0])));}
+function eqExercises(id){return LIB.filter(e=>(EX_EQ[e.n]||[]).includes(id));}
+// the face of the Equipment tile on Gym home: your own rack photo if you took one, else the drawing
+function eqTileFace(){const id=["squatrack","stack"].find(x=>eqPh[x])||Object.keys(eqPh).find(x=>EQUIP.some(q=>q[0]===x))||"squatrack";return eqPic(id);}
+function eqOpen(id){eqCur=id||null;if(!document.getElementById("v-equip").classList.contains("on"))switchView("equip");else{renderEquip();window.scrollTo(0,0);}}
+function renderEquip(){
+  const el=document.getElementById("eqPage");if(!el)return;
+  const t=document.getElementById("gyTtl-equip");
+  if(!eqCur){
+    if(t)t.textContent="Equipment";
+    el.innerHTML=`<div class="fdlead" style="margin:0 0 10px">Your gym. Tap a piece of kit to see what you can train with it.</div><div class="fdtiles">`+
+      eqList().map(([id,name])=>{const n=eqExercises(id).length;
+        return `<button class="fdtile eqt" onclick="eqOpen('${id}')"><span class="eqpic">${eqPic(id)}</span><span class="eqtx"><b>${name}</b><span>${n} exercise${n!==1?"s":""}</span></span></button>`;}).join("")+`</div>`;
+    return;
+  }
+  const q=EQUIP.find(x=>x[0]===eqCur)||[eqCur,eqCur,""], ex=eqExercises(eqCur);
+  if(t)t.textContent=q[1];
+  const groups=GROUPS.filter(g=>g.id!=="all").map(g=>[g,ex.filter(e=>e.grp===g.id)]).filter(x=>x[1].length);
+  el.innerHTML=`<div class="eqbig">${eqPic(eqCur)}</div>
+    <div class="eqphrow"><button class="mblink" onclick="document.getElementById('eqFile').click()">📷 ${eqPh[eqCur]?"Change photo":"Use my own photo"}</button>${eqPh[eqCur]?`<button class="mblink" style="color:var(--dim)" onclick="eqDelPhoto()">Use the drawing</button>`:""}</div>
+    <div class="eqhd" style="font-size:13.5px">${q[2]} · ${ex.length} exercise${ex.length!==1?"s":""}</div>
+    <div class="eqchips">${groups.map(([g,l])=>`<button onclick="document.getElementById('eqg-${g.id}').scrollIntoView({behavior:'smooth',block:'start'})">${g.name} ${l.length}</button>`).join("")}</div>
+    ${groups.map(([g,l])=>`<div class="eqgrp" id="eqg-${g.id}">${g.id==="glutes"?"Glutes & hams":g.name} · ${l.length}</div>${l.map(libCardHTML).join("")}`).join("")||`<div class="addhint">No exercises in the Library use this yet.</div>`}
+    <input type="file" id="eqFile" accept="image/*" style="display:none" onchange="eqSetPhoto(this)">`;
+}
+async function eqSetPhoto(inp){
+  const f=inp.files&&inp.files[0];inp.value="";if(!f||!eqCur)return;const id=eqCur;
+  try{const bmp=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=URL.createObjectURL(f);});
+    const s=Math.min(1,1000/Math.max(bmp.naturalWidth,bmp.naturalHeight)),c=document.createElement("canvas");
+    c.width=Math.round(bmp.naturalWidth*s);c.height=Math.round(bmp.naturalHeight*s);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);URL.revokeObjectURL(bmp.src);
+    const blob=await new Promise(res=>c.toBlob(b=>res(b),"image/jpeg",0.85));
+    const st=await eqStore("readwrite");st.put({blob,ts:Date.now()},id);
+    if(eqPh[id])URL.revokeObjectURL(eqPh[id]);eqPh[id]=URL.createObjectURL(blob);
+    renderEquip();toast("Photo saved on this phone");
+  }catch(e){toast("Couldn't read that photo");}
+}
+async function eqDelPhoto(){const id=eqCur;try{const st=await eqStore("readwrite");st.delete(id);}catch(e){}
+  if(eqPh[id])URL.revokeObjectURL(eqPh[id]);delete eqPh[id];renderEquip();}
+eqLoad().then(()=>{if(document.getElementById("v-gym")?.classList.contains("on"))renderGym();if(document.getElementById("v-equip")?.classList.contains("on"))renderEquip();});
 function gyHistSub(){
   const ks=Object.keys(historyByDay()).sort(); if(!ks.length)return"Your workouts land here";
   const d=Math.round((dateOf(todayKey())-dateOf(ks[ks.length-1]))/864e5);
