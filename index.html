@@ -708,12 +708,12 @@
   .fdtile.eqt{padding:0;overflow:hidden;gap:0}
   .fdtile.eqt .eqpic{display:flex;align-items:center;justify-content:center;height:92px;background:var(--card2);border-bottom:1px solid var(--line)}
   .fdtile.eqt .eqpic svg{width:96px;height:72px}
-  .fdtile.eqt .eqpic img{width:100%;height:100%;object-fit:cover}
+  .fdtile.eqt .eqpic img{width:100%;height:100%;object-fit:contain}
   .fdtile.eqt .eqtx{display:flex;flex-direction:column;gap:2px;padding:9px 12px 12px;color:var(--txt);font-size:inherit}
   .fdtile.eqt .eqtx span{font-size:12px;color:var(--dim)}
-  .eqbig{height:200px;border-radius:16px;background:var(--card2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .eqbig{min-height:200px;border-radius:16px;background:var(--card2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden}
   .eqbig svg{width:220px;height:165px}
-  .eqbig img{width:100%;height:100%;object-fit:cover}
+  .eqbig img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}
   .eqphrow{display:flex;gap:16px;justify-content:center;margin:4px 0 8px}
   .eqchips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
   .eqchips button{font:inherit;font-size:12.5px;padding:5px 11px;border-radius:20px;background:rgba(232,80,46,.13);color:var(--accent2);font-weight:700;border:none;cursor:pointer}
@@ -7475,7 +7475,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v118"]};
+ data:["Save & Settings","Backup your data · v119"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
