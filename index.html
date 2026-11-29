@@ -7475,7 +7475,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v119"]};
+ data:["Save & Settings","Backup your data · v120"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -7736,8 +7736,8 @@ async function eqLoad(){
 function eqPic(id){return eqPh[id]?`<img src="${eqPh[id]}" alt="">`:eqArt(id);}
 function eqList(){return EQ_ORDER.map(id=>EQUIP.find(x=>x[0]===id)).filter(Boolean).concat(EQUIP.filter(x=>!EQ_ORDER.includes(x[0])));}
 function eqExercises(id){return LIB.filter(e=>(EX_EQ[e.n]||[]).includes(id));}
-// the face of the Equipment tile on Gym home: your own rack photo if you took one, else the drawing
-function eqTileFace(){const id=["squatrack","stack"].find(x=>eqPh[x])||Object.keys(eqPh).find(x=>EQUIP.some(q=>q[0]===x))||"squatrack";return eqPic(id);}
+// the face of the Equipment tile on Gym home: always the Smith drawing
+function eqTileFace(){return eqArt("squatrack");} // v120: Arné wants the drawing on the tile, even with own photos
 function eqOpen(id){eqCur=id||null;if(!document.getElementById("v-equip").classList.contains("on"))switchView("equip");else{renderEquip();window.scrollTo(0,0);}}
 function renderEquip(){
   const el=document.getElementById("eqPage");if(!el)return;
