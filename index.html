@@ -1012,8 +1012,8 @@
   .dpbtn:active{background:var(--accent);color:#fff}
   .dpcancel{width:100%;padding:9px;border-radius:10px;background:none;border:1px solid var(--line);color:var(--dim);font-size:12.5px;cursor:pointer}
   /* ---- v95: Progress (photo shoot, 360º view, weight and measurements) ---- */
-  .pg360{position:relative;width:100%;aspect-ratio:4/5;border-radius:18px;overflow:hidden;background:var(--card);border:1px solid var(--line);touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
-  .pg360 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none;-webkit-user-drag:none}
+  .pg360{position:relative;width:100%;aspect-ratio:3/4;max-height:72vh;background:#000;border-radius:18px;overflow:hidden;background:var(--card);border:1px solid var(--line);touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+  .pg360 img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;pointer-events:none;-webkit-user-drag:none}
   .pg360 img.on{opacity:1}
   .pg360lab{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.55);color:#fff;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:20px}
   .pg360dial{position:absolute;right:10px;top:10px;width:40px;height:40px}
@@ -1054,7 +1054,7 @@
   .pgfile input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
   .pgsimg{width:min(220px,60vw);aspect-ratio:3/4;margin:0 auto 12px;border-radius:12px;overflow:hidden;background:var(--card2);border:1.5px dashed var(--line);display:flex;align-items:center;justify-content:center}
   .pgsimg.has{border:none}
-  .pgsimg img{width:100%;height:100%;object-fit:cover}
+  .pgsimg img{width:100%;height:100%;object-fit:contain;background:#000}
   .pgsimg svg{height:80%;opacity:.55}
   .pgsay{background:var(--card2);border-radius:11px;padding:10px 12px;font-size:14px;margin-bottom:12px}
   .pgbtns{display:flex;flex-direction:column;gap:8px}
@@ -1086,7 +1086,7 @@
   .pgcmph select{appearance:auto;width:100%;padding:10px;font-size:15px}
   .pgcmpg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
   .pgcmpi{aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:var(--card);border:1.5px dashed var(--line);display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;font-size:12.5px;color:var(--dim)}
-  .pgcmpi.has{border:none;padding:0}.pgcmpi img{width:100%;height:100%;object-fit:cover}
+  .pgcmpi.has{border:none;padding:0;background:#000}.pgcmpi img{width:100%;height:100%;object-fit:contain}
   .pgchips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:6px;-webkit-overflow-scrolling:touch}
   .pgcr{display:grid;grid-template-columns:1.1fr 1fr 1fr 1.25fr;gap:4px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:center}
   .pgcr span:nth-child(2),.pgcr span:nth-child(3){text-align:right;font-weight:700}
@@ -1095,7 +1095,16 @@
   .pgcrh span{font-weight:700!important;text-align:right}
   .pgcam{position:fixed;inset:0;z-index:1000;background:#000;color:#fff;display:none;overflow:hidden;touch-action:none}
   .pgcam.on{display:block}
-  .pgcam video,.pgcam .pgrev{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .pgcam video,.pgcam .pgrev{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  .pgframe{position:absolute;pointer-events:none;outline:1.5px solid rgba(255,255,255,.35)}
+  .pgframe .pgghost{left:50%;top:50%}
+  .pgchk{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.85) 22%);display:flex;flex-direction:column;gap:10px}
+  .pgchk p{font-size:13.5px;line-height:1.4;color:rgba(255,255,255,.9);text-align:center}
+  .pggap{display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px 10px 8px 14px;font-weight:700;font-size:14px}
+  .pggap div{display:flex;align-items:center;gap:10px}
+  .pggap button{width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-size:22px;font-weight:700;cursor:pointer}
+  .pggap b{min-width:54px;text-align:center;font-size:18px}
+  .pgchk .pgrow{display:flex;gap:8px}.pgchk .pgrow .btn{flex:1;padding:14px;font-size:15px}
   .pgcam video.mir{transform:scaleX(-1)}
   .pgghost{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 0 3px rgba(0,0,0,.7))}
   .pgghost.body{height:78%}.pgghost.head{height:62%}
@@ -1477,7 +1486,7 @@
 <div class="pgcam" id="pgCam">
   <video id="pgVid" playsinline muted autoplay></video>
   <img class="pgrev" id="pgRev" alt="" style="display:none">
-  <div class="pgghost" id="pgGhost"></div>
+  <div class="pgframe" id="pgFrame"><div class="pgghost" id="pgGhost"></div></div>
   <div class="pgcount" id="pgCount"></div>
   <div class="pgstat" id="pgStat"></div>
   <div class="pgflash" id="pgFlash"></div>
@@ -1492,6 +1501,11 @@
   <div class="pgbot rev" id="pgRevBar" style="display:none">
     <button class="btn ghost" onclick="pgRetake()">Retake</button>
     <button class="btn primary" onclick="pgKeep()">Keep</button>
+  </div>
+  <div class="pgchk" id="pgChk" style="display:none">
+    <p id="pgChkTx">Prop the phone up, then stand where you'll be. Your whole body, head to feet, should fit inside the dashed outline. Too far away to see the screen? Take a test photo and walk back to look at it.</p>
+    <div class="pggap"><span>Time between photos</span><div><button onclick="pgGap(-1)">−</button><b id="pgGapV"></b><button onclick="pgGap(1)">+</button></div></div>
+    <div class="pgrow"><button class="btn ghost" id="pgTestB" onclick="pgTest()">📷 Test photo</button><button class="btn primary" onclick="pgGo()">Start shoot</button></div>
   </div>
   <div class="pgerr" id="pgErr" style="display:none"></div>
 </div>
@@ -7477,7 +7491,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v121"]};
+ data:["Save & Settings","Backup your data · v122"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -8149,7 +8163,7 @@ const PG_MEAS=[["chest","Chest"],["shoulders","Shoulders"],["waist","Waist"],["h
 const MEAS_KEY="hgt_meas_v1", PG_PREF_KEY="hgt_pg_prefs_v1";
 let measLog=[]; try{measLog=JSON.parse(localStorage.getItem(MEAS_KEY)||"[]")||[];}catch(e){measLog=[];}
 function saveMeas(){try{localStorage.setItem(MEAS_KEY,JSON.stringify(measLog));}catch(e){}}
-let pgPrefs={timer:10,voice:true}; try{Object.assign(pgPrefs,JSON.parse(localStorage.getItem(PG_PREF_KEY)||"{}"));}catch(e){}
+let pgPrefs={timer:10,voice:true,gap:8}; try{Object.assign(pgPrefs,JSON.parse(localStorage.getItem(PG_PREF_KEY)||"{}"));}catch(e){}
 function pgSavePrefs(){try{localStorage.setItem(PG_PREF_KEY,JSON.stringify(pgPrefs));}catch(e){}}
 const PG_M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 function pgDate(ts){const d=new Date(ts);return `${d.getDate()} ${PG_M[d.getMonth()]} ${d.getFullYear()}`;}
@@ -8327,7 +8341,7 @@ function pgOpenCompare(a,b){
 function pgRenderCompare(){
   const el=document.getElementById("pgHome"), ds=pgDates(), A=pgCmp.a, B=pgCmp.b, sa=pgShots[A]||{}, sb=pgShots[B]||{};
   const sel=(k,v)=>`<select class="calinput" onchange="pgCmp.${k}=this.value;renderProg()">${ds.map(d=>`<option value="${d}"${d===v?" selected":""}>${pgDK(d,1)}</option>`).join("")}</select>`;
-  const ph=(S,d)=>{const p=S[pgCmp.pose];return `<div class="pgcmpc"><div class="pgcmpi${p?" has":""}">${p?`<img src="${p.url}" alt="">`:`<span>No ${PG_BY[pgCmp.pose].n.toLowerCase()} photo</span>`}</div></div>`;};
+  const ph=(S,d)=>{const p=S[pgCmp.pose];return `<div class="pgcmpc"><div class="pgcmpi${p?" has":""}">${p?`<img src="${p.url}" alt="" onload="pgAR(this,this.parentElement)">`:`<span>No ${PG_BY[pgCmp.pose].n.toLowerCase()} photo</span>`}</div></div>`;};
   const chip=id=>{const P=PG_BY[id], both=sa[id]&&sb[id];return `<button class="chip${id===pgCmp.pose?" on":""}" style="${both||id===pgCmp.pose?"":"opacity:.45"}" onclick="pgCmp.pose='${id}';renderProg()">${P.g==="h"?"Head ":""}${P.s}</button>`;};
   const days=Math.round((dateOf(B)-dateOf(A))/864e5);
   const row=(l,va,vb,u,approx)=>{const df=va!=null&&vb!=null?vb-va:null;
@@ -8386,7 +8400,7 @@ async function pgDelAllTap(b){
 function pgSheetOpen(id){
   const P=PG_BY[id], ph=pgPhotos[id], s=document.getElementById("pgSheet");
   document.getElementById("pgSheetBox").innerHTML=`<div class="mshead"><div><div class="msarea">${PG_G[P.g].n} · ${P.a}º</div><h2>${P.n}</h2></div><button class="msx" onclick="pgSheetClose()">✕</button></div>
-    <div class="pgsimg${ph?" has":""}">${ph?`<img src="${ph.url}" alt="">`:`<span style="color:var(--dim);height:100%;display:flex;align-items:center;justify-content:center;${P.m?"transform:scaleX(-1)":""}">${pgShapeSVG(P.sh,"currentColor")}</span>`}</div>
+    <div class="pgsimg${ph?" has":""}">${ph?`<img src="${ph.url}" alt="" onload="pgAR(this,this.parentElement)">`:`<span style="color:var(--dim);height:100%;display:flex;align-items:center;justify-content:center;${P.m?"transform:scaleX(-1)":""}">${pgShapeSVG(P.sh,"currentColor")}</span>`}</div>
     ${ph?`<div class="fi-m2" style="text-align:center;margin:-6px 0 10px">Taken ${pgDate(ph.ts)}</div>`:""}
     <div class="pgsay">${P.say}</div>
     <div class="pgbtns"><button class="btn primary" onclick="pgCamStart('single','${id}')">${ph?"Retake with guide":"Open camera with guide"}</button>
@@ -8488,10 +8502,15 @@ async function pgCamStart(mode,arg,all){
   $pg("pgCam").classList.add("on");document.body.classList.add("sheetopen");
   $pg("pgErr").style.display="none";$pg("pgRev").style.display="none";$pg("pgRevBar").style.display="none";$pg("pgBot").style.display="";
   $pg("pgCount").textContent="";pgStat("");pgBtnLabels();
+  if(!pgPrefs.gap)pgPrefs.gap=8;pgGapLabel();
+  $pg("pgChkTx").textContent="Prop the phone up, then stand where you'll be. Your whole body, head to feet, should fit inside the dashed outline. Too far away to see the screen? Take a test photo and walk back to look at it.";
+  $pg("pgTestB").textContent="📷 Test photo";
+  pgS.stage=mode==="hands"?"check":"run";pgCheckUI(mode==="hands");
   pgShowPose(pgS.list[0]);
+  if(mode==="hands"){$pg("pgStep").textContent="Camera check";}
   const ok=await pgStream(run);
   if(run!==pgRun||!ok)return;
-  if(mode==="hands")pgHandsFree(run);
+  pgLayout();
 }
 async function pgStream(run){
   pgStopTracks();
@@ -8512,6 +8531,39 @@ async function pgStream(run){
     pgRun++;               // stop any hands-free run
     return false;
   }
+}
+// v122: the preview shows the whole camera frame (what gets saved); outline and frame sit on the real picture area
+function pgLayout(){
+  const v=$pg("pgVid"), f=$pg("pgFrame"), r=$pg("pgRev"), c=$pg("pgCam");if(!v||!f||!c)return;
+  const src=(r&&r.style.display!=="none"&&r.naturalWidth)?r:v, vw=src.videoWidth||src.naturalWidth, vh=src.videoHeight||src.naturalHeight, W=c.clientWidth, H=c.clientHeight;
+  if(!vw||!vh){Object.assign(f.style,{left:"0",top:"0",width:W+"px",height:H+"px"});return;}
+  // fit between the top bar and whatever panel is showing at the bottom, so nothing covers your head or feet
+  const vis=e=>e&&e.style.display!=="none"&&e.offsetHeight?e.offsetHeight:0;
+  const t0=c.querySelector(".pgtop")?.offsetHeight||0, b0=Math.max(vis($pg("pgChk")),vis($pg("pgBot")),vis($pg("pgRevBar")))-8;
+  const AH=Math.max(100,H-t0-Math.max(0,b0)), k=Math.min(W/vw,AH/vh), fw=vw*k, fh=vh*k;
+  const box={left:(W-fw)/2+"px",top:t0+(AH-fh)/2+"px",width:fw+"px",height:fh+"px"};
+  [f,v,r].forEach(e=>e&&Object.assign(e.style,box));
+}
+window.addEventListener("resize",()=>{if($pg("pgCam")?.classList.contains("on"))pgLayout();});
+document.addEventListener("loadedmetadata",e=>{if(e.target&&e.target.id==="pgVid")pgLayout();},true);
+function pgGapLabel(){const e=$pg("pgGapV");if(e)e.textContent=pgPrefs.gap+" s";}
+function pgGap(d){pgPrefs.gap=Math.max(3,Math.min(60,(pgPrefs.gap||8)+d));pgSavePrefs();pgGapLabel();}
+function pgCheckUI(on){$pg("pgChk").style.display=on?"":"none";$pg("pgBot").style.display=on?"none":"";$pg("pgTimerB").style.visibility=pgS.mode==="hands"?"hidden":"";pgLayout();}
+async function pgTest(){
+  if(pgS.busy)return;pgS.busy=true;const run=pgRun;pgUnlockSpeech();
+  $pg("pgChk").style.display="none";pgStat("Test photo: get into position");pgSay("Test photo. Get into position.");
+  const ok=await pgCountdown(10,run);pgStat("");
+  if(!ok){pgS.busy=false;return;}
+  const b=await pgCapture();pgS.busy=false;if(run!==pgRun)return;
+  if(!b){$pg("pgChk").style.display="";return;}
+  pgSay("Done. Come and have a look.");
+  const r=$pg("pgRev");if(r.src)URL.revokeObjectURL(r.src);r.onload=pgLayout;r.src=URL.createObjectURL(b);r.style.display="";
+  $pg("pgChkTx").textContent="This is your test photo, exactly as it will be saved. Check that your head and feet are in it.";
+  $pg("pgTestB").textContent="📷 Test again";$pg("pgChk").style.display="";pgLayout();
+}
+function pgGo(){
+  pgUnlockSpeech();const r=$pg("pgRev");r.style.display="none";pgLayout();
+  pgCheckUI(false);pgS.stage="run";pgHandsFree(pgRun);
 }
 function pgStopTracks(){if(pgS.stream){pgS.stream.getTracks().forEach(t=>t.stop());pgS.stream=null;}const v=$pg("pgVid");if(v)v.srcObject=null;}
 function pgShowPose(id){
@@ -8542,7 +8594,7 @@ async function pgHandsFree(run){
     if(run!==pgRun)return;
     pgS.idx=i;const id=L[i],P=PG_BY[id];pgShowPose(id);pgStat("Get into position");
     await pgSpeak((i?"Next. ":"")+P.n+". "+P.say,run);
-    if(!await pgCountdown(Math.max(5,pgPrefs.timer),run))return;
+    if(!await pgCountdown(i===0?Math.max(10,pgPrefs.gap||8):(pgPrefs.gap||8),run))return;
     pgStat("");const b=await pgCapture();if(run!==pgRun)return;
     if(b&&await pgPut(id,b))pgStat(`${P.n} saved`);else pgStat("That one didn't work, carrying on");
     renderProg();
@@ -8553,16 +8605,16 @@ async function pgHandsFree(run){
   if(run===pgRun){if(pgSub==="new")pgSub="day";pgCamClose();toast(pgS.group==="h"?"Close-ups done":"All done. Well done");}
 }
 async function pgShutter(){
-  if(pgS.mode==="hands"){pgS.skip=true;return;}      // hands-free: tap to take it now
+  if(pgS.mode==="hands"){if(pgS.stage==="check")return pgTest();pgS.skip=true;return;}      // hands-free: tap to take it now
   if(pgS.busy)return;pgS.busy=true;const run=pgRun;
   if(pgPrefs.timer)pgUnlockSpeech();
   const ok=await pgCountdown(pgPrefs.timer,run);
   if(!ok){pgS.busy=false;return;}
   const b=await pgCapture();pgS.busy=false;if(run!==pgRun||!b)return;
-  pgS.pend=b;const r=$pg("pgRev");if(r.src)URL.revokeObjectURL(r.src);r.src=URL.createObjectURL(b);r.style.display="";
+  pgS.pend=b;const r=$pg("pgRev");if(r.src)URL.revokeObjectURL(r.src);r.onload=pgLayout;r.src=URL.createObjectURL(b);r.style.display="";
   $pg("pgBot").style.display="none";$pg("pgRevBar").style.display="";$pg("pgGhost").style.display="none";
 }
-function pgRetake(){pgS.pend=null;$pg("pgRev").style.display="none";$pg("pgRevBar").style.display="none";$pg("pgBot").style.display="";$pg("pgGhost").style.display="";}
+function pgRetake(){pgS.pend=null;$pg("pgRev").style.display="none";$pg("pgRevBar").style.display="none";$pg("pgBot").style.display="";$pg("pgGhost").style.display="";pgLayout();}
 async function pgKeep(){
   const id=pgS.list[0], b=pgS.pend;if(!b)return;
   const ok=await pgPut(id,b);pgRetake();if(!ok)return;
@@ -8578,7 +8630,7 @@ function pgCamClose(){
   try{speechSynthesis.cancel();}catch(e){}
   pgStopTracks();
   $pg("pgCam").classList.remove("on");document.body.classList.remove("sheetopen");
-  $pg("pgCount").textContent="";pgStat("");$pg("pgRev").style.display="none";$pg("pgGhost").style.display="";
+  $pg("pgCount").textContent="";pgStat("");$pg("pgRev").style.display="none";$pg("pgGhost").style.display="";$pg("pgChk").style.display="none";pgS.stage="";
   renderProg();
 }
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&$pg("pgCam")?.classList.contains("on"))pgCamClose();});
@@ -8594,7 +8646,7 @@ function pg360Build(){
     el.style.cursor="default";el.onpointerdown=null;return;
   }
   el.style.cursor="";
-  el.innerHTML=PG_G.b.ids.map(id=>`<img src="${pgPhotos[id].url}" alt="" draggable="false">`).join("")
+  el.innerHTML=PG_G.b.ids.map((id,k)=>`<img src="${pgPhotos[id].url}" alt="" draggable="false"${k?"":` onload="pgAR(this,this.parentElement)"`}>`).join("")
     +"";   // v101: just the image, nothing on top
   pgIdx=-1;pgPaint();
   // v98: it turns by itself. Tap to pause, then swipe left or right to step through the photos; tap again to carry on turning
@@ -8607,6 +8659,7 @@ function pg360Build(){
   el.onpointercancel=()=>{if(pgDrag&&pgDrag.moved){pgAng=Math.round(pgAng/45)*45;pgPaint();}pgDrag=null;};
   pgSpinSet(pgSpin);
 }
+function pgAR(img,box){if(img&&box&&img.naturalWidth)box.style.aspectRatio=img.naturalWidth+"/"+img.naturalHeight;}
 function pgTick(t){
   const el=$pg("pg360");
   if(!pgSpin||!el||!el.offsetParent||pgCount("b")<8){pgRAF=0;return;}
