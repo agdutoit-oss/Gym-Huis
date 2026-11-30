@@ -5374,7 +5374,7 @@ function calItemHtml(x,i){
   const sub = x.g
     ? `<div class="fi-m2">${q>1&&x.unit?.g?`${q} × ${Math.round(x.unit.g)} ${uo} = `:""}${x.g} ${uo}${x.wt?" weighed "+x.wt:""} · ${Math.round(x.p||0)} g protein · ${Math.round(x.f||0)} g fat</div>`
     : (q>1&&x.unit||x.p!=null)?`<div class="fi-m2">${q>1&&x.unit?`${q} × ${kj(x.unit.kcal)} kJ`:""}${q>1&&x.unit&&x.p!=null?" · ":""}${x.p!=null?`${Math.round(x.p||0)} g protein · ${Math.round(x.f||0)} g fat`:""}</div>`:"";
-  return `<div class="fitem"><div class="fi-info" onclick="calEdit(${i})" style="cursor:pointer"><div class="fi-n">${escH(x.food||x.label||"Food")}</div>${sub}</div><div class="qty"><button onclick="calStep(${i},-1)" ${q<=1?"disabled":""} aria-label="One less">−</button><span>${q}</span><button onclick="calStep(${i},1)" aria-label="One more">+</button></div><div class="qtyk">${kj(x.kcal)}</div><button class="rm" onclick="rmCal('eat',${i})">×</button></div>`;
+  return `<div class="fitem"><div class="fi-info" onclick="calEdit(${i})" style="cursor:pointer"><div class="fi-n">${escH(x.food||x.label||"Food")}${x.share?` <small style="opacity:.7">(${mbFracTxt(x.share)})</small>`:""}</div>${sub}</div><div class="qty"><button onclick="calStep(${i},-1)" ${q<=1?"disabled":""} aria-label="One less">−</button><span>${q}</span><button onclick="calStep(${i},1)" aria-label="One more">+</button></div><div class="qtyk">${kj(x.kcal)}</div><button class="rm" onclick="rmCal('eat',${i})">×</button></div>`;
 }
 function calEditHtml(x,i){
   const q=x.q||1, builtin=isBuiltinFood(x.food), name=x.food||x.label||"";
@@ -7215,7 +7215,7 @@ function mbSave(log,fr){
   }else if(log){
     const r0=saved.each?{k:saved.k,p:saved.p,f:saved.f,g:0}:{k:t.k,p:t.p,f:t.f,g:t.g};
     const r={k:r0.k*fr,p:r0.p*fr,f:r0.f*fr,g:r0.g*fr};
-    const ent={kcal:r2(r.k),label:fr<1?`${name} (${mbFracTxt(fr)})`:name,food:name,p:r1(r.p),f:r1(r.f),q:1,unit:{kcal:r.k,p:r.p,f:r.f},parts:fr<1?parts.map(o=>partScale(o,fr)):parts};
+    const ent={kcal:r2(r.k),label:name,food:name,...(fr<1?{share:fr}:{}),p:r1(r.p),f:r1(r.f),q:1,unit:{kcal:r.k,p:r.p,f:r.f},parts:fr<1?parts.map(o=>partScale(o,fr)):parts};
     if(!saved.each){ent.g=Math.round(r.g);ent.unit.g=r.g;}
     if(t.allC){ent.c=r1(t.c*fr);ent.unit.c=t.c*fr;}
     calDay(selKey).eat.push(ent); saveCal();
@@ -7640,7 +7640,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v126"]};
+ data:["Save & Settings","Backup your data · v127"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
