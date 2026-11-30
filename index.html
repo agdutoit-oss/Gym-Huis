@@ -6880,7 +6880,7 @@ function mbRender(){
     ${mb.err?`<div class="aierr" style="margin-top:8px">${escH(mb.err)}</div>`:""}
     ${mb.rows.length?`<div class="aiparts ceparts mbparts" style="margin-top:8px">${mb.rows.map((r,j)=>partRowHtml("mb",r,j,1)).join("")}</div>
       <div class="cehint" style="margin-top:0">Tap an ingredient's name to type its own kJ.</div>`:""}
-    ${np?`<div class="fdhead" style="margin:12px 0 4px">${mb.pend.every(q=>q.fromTable&&(q.kj||q.tot))?"Needs protein":"Needs numbers"} (${np})</div>
+    ${np?`<div class="fdhead" id="mbPendHead" style="margin:12px 0 4px;scroll-margin-top:70px">${mb.pend.every(q=>q.fromTable&&(q.kj||q.tot))?"Needs protein":"Needs numbers"} (${np})</div>
       <div class="cehint" style="margin-top:0">${mb.pend.some(q=>q.fromTable)?"Your table's kJ and fat are filled in per 100 g. Add the protein, or let Claude look up what's missing and keep your numbers.":"Type the kJ, protein and fat per 100 g from the packet, or let Claude look them up."}</div>
       ${mb.pend.map((q,j)=>mbPendHtml(q,j)).join("")}
       <button class="btn ghost" style="width:100%;margin-top:6px" onclick="mbLookup()">✨ Look up ${mb.pend.some(q=>q.fromTable)?"the rest":np>1?`all ${np}`:"it"} with Claude</button>
@@ -7064,12 +7064,13 @@ function mbPendHtml(q,j){
   </div>`;
 }
 function mbPendReady(q){const n=x=>!isNaN(parseFloat(String(x??"").replace(",",".")));return (n(q.g)&&parseFloat(q.g)>0&&n(q.kj))||(!(parseFloat(q.g)>0)&&q.tot&&q.tot.k!=null);}
-function mbPendUseAll(){
+function mbPendUseAll(quiet){
   if(!mb)return; let n=0;
   for(let j=mb.pend.length-1;j>=0;j--){const q=mb.pend[j]; if(mbPendReady(q)){const before=mb.pend.length; mbPendUse(j); if(mb.pend.length<before)n++;}}
   // mbPendUse adds rows from the end; put them back in the table's order
   if(n>1){const add=mb.rows.splice(mb.rows.length-n,n).reverse(); mb.rows.push(...add);}
-  mbRender(); toast(`${n} added`);
+  if(!quiet){mbRender(); toast(`${n} added`);}
+  return n;
 }
 function mbYieldWt(name,wt){return fcYieldByName(name)>0?(wt||"cooked"):null;}
 // Turn per-100 g numbers into an ingredient, and remember the food for next time
@@ -7191,7 +7192,8 @@ function mbSave(log){
   const name=(document.getElementById("mbName")?.value||mb.name||"").trim();
   if(!name){toast("Give the meal a name");document.getElementById("mbName")?.focus();return;}
   if(isBuiltinFood(name)){toast("That's a built-in food's name. Pick another name");return;}
-  if(mb.pend?.length){toast(`${mb.pend.length} ingredient${mb.pend.length>1?"s still need":" still needs"} numbers. Type them, look them up or tap ×`);return;}
+  if(mb.pend?.length)mbPendUseAll(true);          // v125: rows that have kJ (e.g. from a pasted table, protein missing) just go in
+  if(mb.pend?.length){mbRender();document.getElementById("mbPendHead")?.scrollIntoView({block:"start",behavior:"smooth"});toast(`${mb.pend.length} ingredient${mb.pend.length>1?"s still need":" still needs"} numbers. Type them, look them up or tap ×`);return;}
   const parts=mb.rows.filter(r=>r.g>0||!(r.b.g>0)).map(r=>partAt(r.b,r.g,r.wt));
   if(!parts.length){toast("Add at least one ingredient");return;}
   const t=sumParts(parts), dw=mb.dw>0?mb.dw:0;
@@ -7620,7 +7622,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v124"]};
+ data:["Save & Settings","Backup your data · v125"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
