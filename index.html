@@ -6489,7 +6489,7 @@ function fcEnter(){
 function fcPick(name){
   let f=findFood(name);
   if(!f){f=partFoods().find(x=>x.n===name); if(!f)return; myFoods.unshift(f); saveMyFoods();}   // an ingredient becomes a food of its own
-  fcOther=!!f.dw; fcWeighOpen=false;
+  fcOther=!!f.dw; fcWeighOpen=!mb&&!!f.meal&&!!f.each&&!!f.parts?.length;   // v130: dishes open on grams
   fcSel=f; fcWt=fcYield(f)?(fcLastWt(f.n)||fcNative(f)):null; fpInit(f); fcEditOpen=false;
   const el=document.getElementById("fcFood"); el.value=f.n;
   document.getElementById("fcSuggest").innerHTML="";
@@ -7255,12 +7255,11 @@ function mbAskHtml(){
   const t=sumParts(mb.rows.filter(r=>r.g>0||!(r.b.g>0)).map(r=>partAt(r.b,r.g,r.wt)));
   return `<div class="mbbox" id="mbAsk" style="margin:10px 0;border-color:var(--accent)">
     <div class="fdhead" style="margin-top:0">How much of it did you eat?</div>
-    <div class="cehint" style="margin-top:0">The whole ${mb.rows.length>2?"recipe":"meal"} is ${kj(t.k)} kJ. Only your share is logged; the saved ${mb.rows.length>2?"recipe":"meal"} keeps all of it.</div>
-    <div class="aibtns" style="flex-wrap:wrap;gap:6px;margin-top:8px">${MB_FRACS.map(([f,l])=>`<button class="btn ${f===1?"ghost":"primary"}" style="flex:0 0 auto;padding:8px 14px" onclick="mbSave(true,${f})">${l}<small style="display:block;font-weight:500;opacity:.8">${kj(t.k*f)} kJ</small></button>`).join("")}</div>
-    <div class="fdhead" style="margin:12px 0 4px">Or in grams</div>
+    <div class="cehint" style="margin-top:0">The whole ${mb.rows.length>2?"recipe":"meal"} is ${kj(t.k)} kJ. Only what you ate is logged; the saved ${mb.rows.length>2?"recipe":"meal"} keeps all of it.</div>
     <div class="cerow"><label>Whole dish, cooked (g)<input id="mbAskDw" class="calinput" type="text" inputmode="decimal" value="${mb.dw||""}" placeholder="weigh the pot"></label><label>You ate (g)<input id="mbAskPor" class="calinput" type="text" inputmode="decimal" value="${mb.por||""}" placeholder="your plate"></label></div>
     <div class="cehint">The cooked weight is saved with the ${mb.rows.length>2?"recipe":"meal"}, so next time you only weigh your plate.</div>
     <button class="btn primary" style="width:100%;margin-top:6px" onclick="mbAskGrams()">Log my grams</button>
+    <button class="btn ghost" style="width:100%;margin-top:6px" onclick="mbSave(true,1)">I ate all of it (${kj(t.k)} kJ)</button>
     <button class="btn ghost" style="width:100%;margin-top:6px" onclick="mb.ask=false;mbRender()">Cancel</button>
   </div>`;
 }
@@ -7672,7 +7671,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v129"]};
+ data:["Save & Settings","Backup your data · v130"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
