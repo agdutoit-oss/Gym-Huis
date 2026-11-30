@@ -7198,9 +7198,9 @@ function mbSave(log,fr){
   const parts=mb.rows.filter(r=>r.g>0||!(r.b.g>0)).map(r=>partAt(r.b,r.g,r.wt));
   if(!parts.length){toast("Add at least one ingredient");return;}
   const t=sumParts(parts), dw=mb.dw>0?mb.dw:0;
-  if(dw&&log&&!(mb.por>0)){toast("Enter your portion in grams");document.getElementById("mbPor")?.focus();return;}
-  // v126: Save & add without a pot weight asks how much of it you ate, instead of logging the whole dish
-  if(log&&!dw&&!(fr>0)){mb.ask=true;mbRender();setTimeout(()=>document.getElementById("mbAsk")?.scrollIntoView({block:"center",behavior:"smooth"}),30);return;}
+  if(dw&&log&&fr>0)mb.por=dw*fr;
+  // v126/v128: Save & add asks how much you ate (a share, or grams), instead of logging the whole dish
+  if(log&&!(fr>0)&&!(dw&&mb.por>0)){mb.ask=true;mbRender();setTimeout(()=>document.getElementById("mbAsk")?.scrollIntoView({block:"center",behavior:"smooth"}),30);return;}
   const food=dw?{n:name,c:"My foods",meal:true,k:r2(t.k/dw*100),p:r1(t.p/dw*100),f:r1(t.f/dw*100),parts,partsQ:1,dw}
     :{n:name,c:"My foods",each:true,meal:true,k:r2(t.k),p:r1(t.p),f:r1(t.f),parts,partsQ:1};
   const lo=name.toLowerCase(), old=mb.edit?.toLowerCase();
@@ -7235,9 +7235,19 @@ function mbAskHtml(){
     <div class="fdhead" style="margin-top:0">How much of it did you eat?</div>
     <div class="cehint" style="margin-top:0">The whole ${mb.rows.length>2?"recipe":"meal"} is ${kj(t.k)} kJ. Only your share is logged; the saved ${mb.rows.length>2?"recipe":"meal"} keeps all of it.</div>
     <div class="aibtns" style="flex-wrap:wrap;gap:6px;margin-top:8px">${MB_FRACS.map(([f,l])=>`<button class="btn ${f===1?"ghost":"primary"}" style="flex:0 0 auto;padding:8px 14px" onclick="mbSave(true,${f})">${l}<small style="display:block;font-weight:500;opacity:.8">${kj(t.k*f)} kJ</small></button>`).join("")}</div>
-    <div class="cehint">Or weigh it: fill in Whole dish, cooked and Your portion above, then tap Save &amp; add again.</div>
+    <div class="fdhead" style="margin:12px 0 4px">Or in grams</div>
+    <div class="cerow"><label>Whole dish, cooked (g)<input id="mbAskDw" class="calinput" type="text" inputmode="decimal" value="${mb.dw||""}" placeholder="weigh the pot"></label><label>You ate (g)<input id="mbAskPor" class="calinput" type="text" inputmode="decimal" value="${mb.por||""}" placeholder="your plate"></label></div>
+    <div class="cehint">The cooked weight is saved with the ${mb.rows.length>2?"recipe":"meal"}, so next time you only weigh your plate.</div>
+    <button class="btn primary" style="width:100%;margin-top:6px" onclick="mbAskGrams()">Log my grams</button>
     <button class="btn ghost" style="width:100%;margin-top:6px" onclick="mb.ask=false;mbRender()">Cancel</button>
   </div>`;
+}
+function mbAskGrams(){
+  const v=id=>parseFloat(String(document.getElementById(id)?.value||"").replace(",","."));
+  const dw=v("mbAskDw"), por=v("mbAskPor");
+  if(!(dw>0)){toast("Enter the whole cooked dish in grams");document.getElementById("mbAskDw")?.focus();return;}
+  if(!(por>0)){toast("Enter how many grams you ate");document.getElementById("mbAskPor")?.focus();return;}
+  mb.dw=dw; mb.por=por; mb.ask=false; mbSave(true);
 }
 function mbDelete(){
   if(!mb?.edit)return;
@@ -7640,7 +7650,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v127"]};
+ data:["Save & Settings","Backup your data · v128"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
