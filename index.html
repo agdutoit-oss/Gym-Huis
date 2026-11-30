@@ -6460,6 +6460,20 @@ function fcInput(){
     : "";
   fcRender();
 }
+let fcWeighOpen=false;
+// v129: turn a saved whole-dish meal into a weighed dish (per 100 g cooked, pot weight kept), then log the portion in grams
+function fcWeighGo(){
+  const v=id=>parseFloat(String(document.getElementById(id)?.value||"").replace(",","."));
+  const dw=v("fcWDw"), por=v("fcWPor"), f=fcSel;
+  if(!f||!f.each)return;
+  if(!(dw>0)){toast("Enter the whole cooked dish in grams");document.getElementById("fcWDw")?.focus();return;}
+  if(!(por>0)){toast("Enter how many grams you ate");document.getElementById("fcWPor")?.focus();return;}
+  const m=(f.partsQ||1)*100/dw;     // the parts are the whole dish (partsQ servings of k each)
+  f.k=r2(f.k*m); f.p=r1(f.p*m); f.f=r1(f.f*m); f.partsQ=1;
+  delete f.each; f.dw=Math.round(dw); saveMyFoods();
+  fcWeighOpen=false; fcSel=null; document.getElementById("fcGrams").value=Math.round(por); fcGramsManual=true;
+  fcPick(f.n); toast(`Saved ${Math.round(dw)} g as the whole dish. Tap Add to log ${Math.round(por)} g`);
+}
 let fcOther=false;   // v110: the amount box is hidden until "other amount" is tapped
 function fcOtherToggle(){fcOther=!fcOther;fcRender();if(fcOther)document.getElementById("fcGrams").focus();}
 function fcClear(){
@@ -6475,7 +6489,7 @@ function fcEnter(){
 function fcPick(name){
   let f=findFood(name);
   if(!f){f=partFoods().find(x=>x.n===name); if(!f)return; myFoods.unshift(f); saveMyFoods();}   // an ingredient becomes a food of its own
-  fcOther=!!f.dw;
+  fcOther=!!f.dw; fcWeighOpen=false;
   fcSel=f; fcWt=fcYield(f)?(fcLastWt(f.n)||fcNative(f)):null; fpInit(f); fcEditOpen=false;
   const el=document.getElementById("fcFood"); el.value=f.n;
   document.getElementById("fcSuggest").innerHTML="";
@@ -6545,7 +6559,15 @@ function fcRender(){
   }else opts=(uo==="ml"?[125,250,330,350,500,750]:[100,150,200,250,300,400]).map(n=>[n,`${n} ${uo}`]);
   const last=!fcSel.each&&fcLastAmount(fcSel.n);
   if(last&&!opts.some(([v])=>Math.abs(v-last)<=Math.max(2,v*0.02)))opts=[[last,`last time ${last} ${uo}`],...opts];
-  units.innerHTML=opts.map(([v,l])=>`<button class="chip ${g&&Math.abs(g-v)<0.05?"on":""}" onclick="fcSetGrams(${v})">${l}</button>`).join("")+`<button class="chip ${fcOther?"on":""}" onclick="fcOtherToggle()">other amount</button>`;
+  const canWeigh=!mb&&fcSel.meal&&fcSel.each&&fcSel.parts?.length;   // v129: a whole-dish meal can switch to grams
+  units.innerHTML=opts.map(([v,l])=>`<button class="chip ${g&&Math.abs(g-v)<0.05?"on":""}" onclick="fcSetGrams(${v})">${l}</button>`).join("")+`<button class="chip ${fcOther?"on":""}" onclick="fcOtherToggle()">other amount</button>`
+    +(canWeigh?`<button class="chip ${fcWeighOpen?"on":""}" onclick="fcWeighOpen=!fcWeighOpen;fcRender()">⚖️ in grams</button>`:"");
+  if(canWeigh&&fcWeighOpen){
+    prev.innerHTML=`<b>${escH(fcSel.n)}</b> in grams. Weigh the whole cooked dish once; it's saved with the meal, so next time you only weigh your plate.
+      <div class="cerow" style="margin-top:8px"><label>Whole dish, cooked (g)<input id="fcWDw" class="calinput" type="text" inputmode="decimal" placeholder="weigh the pot"></label><label>You ate (g)<input id="fcWPor" class="calinput" type="text" inputmode="decimal" placeholder="your plate"></label></div>
+      <button class="btn primary" style="width:100%;margin-top:8px" onclick="fcWeighGo()">Use grams</button>`;
+    return;
+  }
   if(!g||g<=0){
     prev.innerHTML=fcSel.each?`<b>${escH(fcSel.n)}</b>: ${kj(fcSel.k)} kJ each. How many?`:`<b>${escH(fcSel.n)}</b>: ${kj(fcSel.k)} kJ per 100 ${uo}. How much did you have?`;
     return;
@@ -7650,7 +7672,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v128"]};
+ data:["Save & Settings","Backup your data · v129"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
