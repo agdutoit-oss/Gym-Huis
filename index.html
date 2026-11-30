@@ -6880,10 +6880,11 @@ function mbRender(){
     ${mb.err?`<div class="aierr" style="margin-top:8px">${escH(mb.err)}</div>`:""}
     ${mb.rows.length?`<div class="aiparts ceparts mbparts" style="margin-top:8px">${mb.rows.map((r,j)=>partRowHtml("mb",r,j,1)).join("")}</div>
       <div class="cehint" style="margin-top:0">Tap an ingredient's name to type its own kJ.</div>`:""}
-    ${np?`<div class="fdhead" style="margin:12px 0 4px">Needs numbers (${np})</div>
-      <div class="cehint" style="margin-top:0">Type the kJ, protein and fat per 100 g from the packet, or let Claude look them up.</div>
+    ${np?`<div class="fdhead" style="margin:12px 0 4px">${mb.pend.every(q=>q.fromTable&&(q.kj||q.tot))?"Needs protein":"Needs numbers"} (${np})</div>
+      <div class="cehint" style="margin-top:0">${mb.pend.some(q=>q.fromTable)?"Your table's kJ and fat are filled in per 100 g. Add the protein, or let Claude look up what's missing and keep your numbers.":"Type the kJ, protein and fat per 100 g from the packet, or let Claude look them up."}</div>
       ${mb.pend.map((q,j)=>mbPendHtml(q,j)).join("")}
-      <button class="btn ghost" style="width:100%;margin-top:6px" onclick="mbLookup()">✨ Look up ${np>1?`all ${np}`:"it"} with Claude</button>`:""}
+      <button class="btn ghost" style="width:100%;margin-top:6px" onclick="mbLookup()">✨ Look up ${mb.pend.some(q=>q.fromTable)?"the rest":np>1?`all ${np}`:"it"} with Claude</button>
+      ${mb.pend.filter(mbPendReady).length>1?`<button class="btn ghost" style="width:100%;margin-top:6px" onclick="mbPendUseAll()">Use all ${mb.pend.filter(mbPendReady).length} as they are</button>`:""}`:""}
     ${!mb.rows.length&&!np?`<div class="cehint">Or add them one at a time with the food box below.</div>`:""}
     <div class="cerow" style="margin-top:10px"><label>Whole dish, cooked (g)<input id="mbDw" class="calinput" type="text" inputmode="decimal" value="${mb.dw||""}" placeholder="optional" oninput="mb.dw=parseFloat(this.value)||0;mbTotals()"></label><label>Your portion (g)<input id="mbPor" class="calinput" type="text" inputmode="decimal" value="${mb.por||""}" placeholder="optional" oninput="mb.por=parseFloat(this.value)||0;mbTotals()"></label></div>
     <div class="cehint">For a pot of food, weigh the whole cooked dish and your portion, and only your portion is logged. Leave these empty for something like a sandwich.</div>
@@ -6932,10 +6933,116 @@ function mbFromParsed(x){
   }
   return {pend:{name:x.name,line:x.line,g:x.g!=null?Math.round(x.g):(x.n!=null&&!x.unit?null:null),wt:x.wt,kj:"",p:"",f:"",hint:x.n!=null&&x.g==null?`${x.n}${x.unit?" "+x.unit:""}`:""}};
 }
+/* ---- v124: read a pasted table (tabs from a chat or spreadsheet, markdown | pipes |, or CSV with a header row) ---- */
+// "2 400", "~46", "≈1,5", "<1", "300 kJ" -> number; null if the cell isn't a number
+function mbCellNum(t){
+  let s=String(t??"").trim().replace(/^[~≈±<>]+\s*|^(?:ca\.?|approx\.?|about)\s+/i,"").replace(/\s*(?:kj|kcal|cal|g|mg|ml|%)\.?$/i,"").trim();
+  if(!s||s==="-"||s==="–")return null;
+  s=s.replace(/(\d)[\s  '](?=\d{3}\b)/g,"$1");          // 2 400 -> 2400
+  if(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s))s=s.replace(/,/g,""); else s=s.replace(",",".");
+  return /^\d+(\.\d+)?$/.test(s)?parseFloat(s):null;
+}
+function mbColKey(h){
+  const x=fcFold(h).replace(/[^a-z0-9% ]+/g," ").trim();
+  if(!x)return null;
+  if(/\b(kj|kilojoules?)\b/.test(x)||(/\benergy\b/.test(x)&&!/kcal|cal/.test(x)))return "kj";
+  if(/\b(kcal|cals?|calories?)\b/.test(x))return "kcal";
+  if(/\bprot/.test(x))return "p";
+  if(/\b(carbs?|carbohydrates?|cho)\b/.test(x))return "c";
+  if(/\bfat\b/.test(x)&&!/saturated|sat\b|trans/.test(x))return "f";
+  if(/\b(amount|qty|quantity|weight|grams|g|ml|portion|serving|measure)\b/.test(x)&&!/ingredient|item|food/.test(x))return "amt";
+  if(/\b(ingredients?|items?|foods?|name|what|product)\b/.test(x))return "name";
+  return "skip";
+}
+function mbRowCells(l,mode){
+  if(mode==="pipe")return l.trim().replace(/^\||\|$/g,"").split("|").map(c=>c.trim());
+  if(mode==="tab")return l.split("\t").map(c=>c.trim());
+  if(mode==="sp")return l.trim().split(/\s{2,}/).map(c=>c.trim());
+  return l.split(/,(?=\s*\S)/).map(c=>c.trim());     // csv
+}
+// Returns {name, rows:[{text, v:{kj,kcal,p,f,c}, per100}]} or null when the text isn't a table
+function mbTable(t){
+  const lines=String(t||"").split(/\r?\n/).filter(l=>l.trim());
+  const isSep=l=>/^\s*\|?\s*:?-{2,}/.test(l)&&/^[\s|:\-+]+$/.test(l);
+  let mode=null;
+  if(lines.filter(l=>l.includes("\t")).length>=2)mode="tab";
+  else if(lines.filter(l=>/\|.*\|/.test(l)).length>=2)mode="pipe";
+  else if(lines.filter(l=>/\S\s{2,}\S/.test(l)).length>=2)mode="sp";
+  else if(lines.filter(l=>l.includes(",")).length>=2)mode="csv";
+  if(!mode)return null;
+  // find the header row: a row whose cells name nutrients and hold no numbers
+  let hi=-1, keys=null;
+  for(let i=0;i<Math.min(lines.length,6);i++){
+    if(isSep(lines[i]))continue;
+    const cells=mbRowCells(lines[i],mode); if(cells.length<2)continue;
+    const ks=cells.map(mbColKey);
+    if(ks.some(k=>k==="kj"||k==="kcal"||k==="p"||k==="f"||k==="c")&&!cells.some(c=>mbCellNum(c)!=null&&!/^\s*$/.test(c))){hi=i;keys=ks;break;}
+  }
+  if(hi<0)return mode==="tab"||mode==="pipe"?{name:"",rows:lines.filter(l=>!isSep(l)).map(l=>({text:mbRowCells(l,mode).filter(c=>c&&mbCellNum(c)==null).join(", "),v:{}})).filter(r=>r.text)}:null;
+  const head=lines[hi], per100=/per\s*100|\/\s*100\s*(g|ml)/i.test(head);
+  const title=hi>0&&!/\d/.test(lines[0])?lines[0].replace(/^[#*\s]+|[*\s:]+$/g,""):"";
+  const nCol=keys.indexOf("name")>=0?keys.indexOf("name"):0, rows=[];
+  lines.slice(hi+1).forEach(l=>{
+    if(isSep(l))return;
+    let cells=mbRowCells(l,mode);
+    if(mode==="csv"||mode==="sp"){            // extra cells belong to the name (e.g. "Prawns, 800 g, 2400, 8")
+      const extra=cells.length-keys.length;
+      if(extra>0)cells=[...cells.slice(0,nCol),cells.slice(nCol,nCol+extra+1).join(", "),...cells.slice(nCol+extra+1)];
+    }
+    let name=(cells[nCol]||"").replace(/\*\*/g,"").trim(), amt="";
+    const v={};
+    keys.forEach((k,i)=>{
+      if(i===nCol||k==="skip"||k==="name")return;
+      if(k==="amt"){amt=cells[i]||"";return;}
+      const n=mbCellNum(cells[i]); if(n!=null)v[k]=n;
+    });
+    if(!name||/^(sub)?totals?\b|^sum\b|^per (serving|portion)\b|^(whole|entire) (dish|recipe)\b/i.test(name))return;
+    if(!/[a-z]/i.test(name))return;
+    rows.push({text:amt?`${name}, ${amt}`:name,v,per100});
+  });
+  return rows.length?{name:title,rows}:null;
+}
+// Ingredient from a table row: numbers in the table win, protein etc. left for Claude or typing
+function mbFromTable(r){
+  const x=mbParseLine(r.text), v=r.v;
+  if(x.dw||x.por)return x;
+  const kjT=v.kj!=null?v.kj:v.kcal!=null?v.kcal*4.184:null;
+  if(kjT==null&&v.p==null&&v.f==null)return mbFromParsed(x);
+  let g=x.g;
+  if(g==null&&x.n!=null&&x.f&&!x.f.each){const u=fcUnitOf(x.f); if(u)g=x.n*u[0];}
+  const per=(n)=>n==null?null:r.per100?n:g>0?n*100/g:null;
+  const ml=/\bml\b|litre|liter|\bl\b/i.test(x.unit||"")||isDrinkName(x.name);
+  // all three given: straight in
+  if(g>0&&kjT!=null&&v.p!=null&&v.f!=null){
+    mbAddPer100(x.name,g,per(kjT),per(v.p),per(v.f),v.c!=null?per(v.c):null,x.wt,ml); return {added:true};
+  }
+  const q={name:x.name,line:x.line,g:g>0?Math.round(g):"",wt:x.wt,ml,hint:x.n!=null&&x.unit&&!/^(g|gr|grams?|ml)$/.test(x.unit)?`${x.n} ${x.unit}`:"",
+    kj:(g>0||r.per100)&&kjT!=null?String(Math.round(per(kjT))):"",
+    p:v.p!=null&&(g>0||r.per100)?String(r1(per(v.p))):"",
+    f:v.f!=null&&(g>0||r.per100)?String(r1(per(v.f))):"",
+    c:v.c!=null&&(g>0||r.per100)?r1(per(v.c)):null, fromTable:true};
+  if(!(g>0)&&!r.per100){q.tot={k:kjT,p:v.p,f:v.f,c:v.c}; q.hint=[kjT!=null?`${kj(toKcal(kjT))} kJ`:"",v.f!=null?`${v.f} g fat`:""].filter(Boolean).join(", ")+" in all";}
+  return {pend:q};
+}
 function mbReadList(){
   if(!mb)return;
   const t=(document.getElementById("mbPaste")?.value||mb.paste||"").trim();
   if(!t){toast("Paste or type the ingredients first");document.getElementById("mbPaste")?.focus();return;}
+  const tb=mbTable(t);
+  if(tb){
+    let added=0, pend=0;
+    if(!mb.name&&tb.name)mb.name=tb.name;
+    tb.rows.forEach(r=>{
+      const o=r.v&&Object.keys(r.v).length?mbFromTable(r):(()=>{const x=mbParseLine(r.text);return x.dw||x.por?x:mbFromParsed(x);})();
+      if(o.dw){mb.dw=o.dw;return;} if(o.por){mb.por=o.por;return;}
+      if(o.added){added++;return;}
+      if(o.row){mb.rows.push(o.row);added++;} else if(o.pend){mb.pend.push(o.pend);pend++;}
+    });
+    mb.paste=""; mb.err=""; mbRender();
+    const part=mb.pend.some(q=>q.fromTable&&!q.p);
+    toast(pend?`${added} added, ${pend} need ${part?"protein":"numbers"}`:`${added} ingredient${added>1?"s":""} added`);
+    return;
+  }
   const lines=mbSplit(t); let added=0, pend=0;
   // a first line without an amount that reads like a title names the dish
   if(!mb.name&&lines.length>1&&!/\d/.test(lines[0])&&!mbParseLine(lines[0]).f){mb.name=lines.shift();}
@@ -6956,11 +7063,19 @@ function mbPendHtml(q,j){
     <div class="mbpend2">${inp("kj","kJ /100 g","92px")}${inp("p","protein","70px")}${inp("f","fat","58px")}<button class="btn primary" style="padding:6px 12px" onclick="mbPendUse(${j})">Use</button></div>
   </div>`;
 }
+function mbPendReady(q){const n=x=>!isNaN(parseFloat(String(x??"").replace(",",".")));return (n(q.g)&&parseFloat(q.g)>0&&n(q.kj))||(!(parseFloat(q.g)>0)&&q.tot&&q.tot.k!=null);}
+function mbPendUseAll(){
+  if(!mb)return; let n=0;
+  for(let j=mb.pend.length-1;j>=0;j--){const q=mb.pend[j]; if(mbPendReady(q)){const before=mb.pend.length; mbPendUse(j); if(mb.pend.length<before)n++;}}
+  // mbPendUse adds rows from the end; put them back in the table's order
+  if(n>1){const add=mb.rows.splice(mb.rows.length-n,n).reverse(); mb.rows.push(...add);}
+  mbRender(); toast(`${n} added`);
+}
 function mbYieldWt(name,wt){return fcYieldByName(name)>0?(wt||"cooked"):null;}
 // Turn per-100 g numbers into an ingredient, and remember the food for next time
-function mbAddPer100(name,g,kjv,p,f,c,wt,ml){
+function mbAddPer100(name,g,kjv,p,f,c,wt,ml,noSave){
   const st=mbYieldWt(name,wt);
-  if(!findFood(name)&&!isBuiltinFood(name)){
+  if(!noSave&&!findFood(name)&&!isBuiltinFood(name)){
     const food={n:name,c:"My foods",k:r2(toKcal(kjv)),p:r1(p||0),f:r1(f||0)}; if(st)food.st=st; if(ml)food.ml=true;
     myFoods.unshift(food); saveMyFoods();
   }
@@ -6972,9 +7087,13 @@ function mbPendUse(j){
   const q=mb.pend[j]; if(!q)return;
   const v=x=>{const n=parseFloat(String(x??"").replace(",","."));return isNaN(n)?null:n;};
   const g=v(q.g), k=v(q.kj);
+  if(!(g>0)&&q.tot&&q.tot.k!=null){     // no amount, but the table gave its totals: add it as 1 of them
+    const b={n:q.name,g:1,each:true,k:r2(toKcal(q.tot.k)),p:r1(q.tot.p||v(q.p)||0),f:r1(q.tot.f||0)}; if(q.tot.c!=null)b.c=r1(q.tot.c);
+    mb.rows.push({b,g:1,wt:null}); mb.pend.splice(j,1); mbRender(); return;
+  }
   if(!(g>0)){toast("Enter how many grams");return;}
   if(k==null){toast("Enter the kJ per 100 g, or tap Look up");return;}
-  mbAddPer100(q.name,g,k,v(q.p),v(q.f),null,q.wt,isDrinkName(q.name));
+  mbAddPer100(q.name,g,k,v(q.p),v(q.f),q.c!=null?q.c:null,q.wt,q.ml||isDrinkName(q.name),q.fromTable&&v(q.p)==null);   // don't remember a food with no protein
   mb.pend.splice(j,1); mbRender();
 }
 // Tap an ingredient's name to type its own numbers (per 100 g)
@@ -7035,10 +7154,19 @@ function mbApplyAi(out,replace){
 function mbNeedKey(){if(aiKey)return false;mb.err="Looking things up uses your Claude API key. Add it once in Settings, or type the numbers yourself.";mbRender();return true;}
 async function mbLookup(){
   if(!mb||mb.busy||!mb.pend.length||mbNeedKey())return;
-  const list=mb.pend.map((q,j)=>`${j}: ${q.g>0?q.g+" g ":""}${q.hint?q.hint+" ":""}${q.name}${q.wt?" ("+q.wt+")":""}`).join("\n");
+  const list=mb.pend.map((q,j)=>`${j}: ${q.g>0?q.g+" g ":""}${q.hint&&!q.tot?q.hint+" ":""}${q.name}${q.wt?" ("+q.wt+")":""}`
+    +(q.fromTable&&q.kj?` [known per 100 g: ${q.kj} kJ${q.f!==""?`, ${q.f} g fat`:""}${q.c!=null?`, ${q.c} g carbs`:""}]`:"")
+    +(q.tot?` [no amount given; whole amount used has ${q.hint.replace(/ in all$/,"")}]`:"")).join("\n");
   mb.busy=`Claude is looking up ${mb.pend.length>1?mb.pend.length+" ingredients":"it"}…`; mb.err=""; mbRender();
   try{
-    const out=await mbAsk(`Ingredients of "${mb.name||"a dish"}", one per line, numbered:\n${list}\nUse the given amounts; where only a count is given, convert it to grams.`);
+    const out=await mbAsk(`Ingredients of "${mb.name||"a dish"}", one per line, numbered:\n${list}\nUse the given amounts; where only a count is given, convert it to grams. Where known numbers are given, use them as they are and only fill in what's missing; where no amount is given, estimate the amount that matches the numbers given.`);
+    // numbers from the pasted table win over Claude's; Claude fills the gaps
+    (out.items||[]).forEach(i=>{const q=mb.pend[i&&i.line]; if(!q||!q.fromTable)return;
+      const n=x=>{const v=parseFloat(String(x??"").replace(",","."));return isNaN(v)?null:v;};
+      if(n(q.g)>0)i.grams=n(q.g);
+      if(q.tot&&i.grams>0){const m=100/i.grams; if(q.tot.k!=null)i.kj_per_100=q.tot.k*m; if(q.tot.f!=null)i.fat_per_100=q.tot.f*m; if(q.tot.c!=null)i.carbs_per_100=q.tot.c*m; if(q.tot.p!=null)i.protein_per_100=q.tot.p*m; return;}
+      if(n(q.kj)!=null)i.kj_per_100=n(q.kj); if(n(q.f)!=null)i.fat_per_100=n(q.f); if(n(q.p)!=null)i.protein_per_100=n(q.p); if(q.c!=null)i.carbs_per_100=q.c;
+      i.name=q.name;});
     const done=new Set(); mbApplyAi({...out,dish:"",dish_weight_g:0,portion_g:0},done);
     mb.pend=mb.pend.filter((q,j)=>!done.has(j));
   }catch(e){mb.err=e.message||"Something went wrong.";}
@@ -7492,7 +7620,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v123"]};
+ data:["Save & Settings","Backup your data · v124"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
