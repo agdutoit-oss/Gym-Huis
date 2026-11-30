@@ -6889,6 +6889,7 @@ function mbRender(){
     <div class="cerow" style="margin-top:10px"><label>Whole dish, cooked (g)<input id="mbDw" class="calinput" type="text" inputmode="decimal" value="${mb.dw||""}" placeholder="optional" oninput="mb.dw=parseFloat(this.value)||0;mbTotals()"></label><label>Your portion (g)<input id="mbPor" class="calinput" type="text" inputmode="decimal" value="${mb.por||""}" placeholder="optional" oninput="mb.por=parseFloat(this.value)||0;mbTotals()"></label></div>
     <div class="cehint">For a pot of food, weigh the whole cooked dish and your portion, and only your portion is logged. Leave these empty for something like a sandwich.</div>
     <div class="mbtot" id="mbTot"></div>
+    ${mbAskHtml()}
     <div class="aibtns"><button class="btn primary" onclick="mbSave(true)">Save &amp; add to ${day}</button><button class="btn ghost" onclick="mbSave(false)">Save</button></div>
     <div class="aibtns">${mb.edit?`<button class="btn ghost" onclick="mbDelete()">Delete meal</button>`:""}<button class="btn ghost" onclick="mbCancel()">Cancel</button></div>
   </div>`;
@@ -7187,7 +7188,7 @@ async function mbPhotoPicked(inp){
   }catch(e){mb.err=e.message||"Something went wrong.";}
   mb.busy=""; mbRender();
 }
-function mbSave(log){
+function mbSave(log,fr){
   if(!mb)return;
   const name=(document.getElementById("mbName")?.value||mb.name||"").trim();
   if(!name){toast("Give the meal a name");document.getElementById("mbName")?.focus();return;}
@@ -7198,6 +7199,8 @@ function mbSave(log){
   if(!parts.length){toast("Add at least one ingredient");return;}
   const t=sumParts(parts), dw=mb.dw>0?mb.dw:0;
   if(dw&&log&&!(mb.por>0)){toast("Enter your portion in grams");document.getElementById("mbPor")?.focus();return;}
+  // v126: Save & add without a pot weight asks how much of it you ate, instead of logging the whole dish
+  if(log&&!dw&&!(fr>0)){mb.ask=true;mbRender();setTimeout(()=>document.getElementById("mbAsk")?.scrollIntoView({block:"center",behavior:"smooth"}),30);return;}
   const food=dw?{n:name,c:"My foods",meal:true,k:r2(t.k/dw*100),p:r1(t.p/dw*100),f:r1(t.f/dw*100),parts,partsQ:1,dw}
     :{n:name,c:"My foods",each:true,meal:true,k:r2(t.k),p:r1(t.p),f:r1(t.f),parts,partsQ:1};
   const lo=name.toLowerCase(), old=mb.edit?.toLowerCase();
@@ -7210,16 +7213,31 @@ function mbSave(log){
     calDay(selKey).eat.push(ent); saveCal();
     t.k=t.k*s;
   }else if(log){
-    const r=saved.each?{k:saved.k,p:saved.p,f:saved.f,g:0}:{k:t.k,p:t.p,f:t.f,g:t.g};
-    const ent={kcal:r2(r.k),label:name,food:name,p:r1(r.p),f:r1(r.f),q:1,unit:{kcal:r.k,p:r.p,f:r.f},parts};
+    const r0=saved.each?{k:saved.k,p:saved.p,f:saved.f,g:0}:{k:t.k,p:t.p,f:t.f,g:t.g};
+    const r={k:r0.k*fr,p:r0.p*fr,f:r0.f*fr,g:r0.g*fr};
+    const ent={kcal:r2(r.k),label:fr<1?`${name} (${mbFracTxt(fr)})`:name,food:name,p:r1(r.p),f:r1(r.f),q:1,unit:{kcal:r.k,p:r.p,f:r.f},parts:fr<1?parts.map(o=>partScale(o,fr)):parts};
     if(!saved.each){ent.g=Math.round(r.g);ent.unit.g=r.g;}
-    if(t.allC){ent.c=r1(t.c);ent.unit.c=t.c;}
+    if(t.allC){ent.c=r1(t.c*fr);ent.unit.c=t.c*fr;}
     calDay(selKey).eat.push(ent); saveCal();
+    t.k=r.k;
   }
   mb=null; fcSel=null; fpRows=null;
   document.getElementById("fcFood").value=""; document.getElementById("fcGrams").value=""; document.getElementById("fcSuggest").innerHTML="";
   toast(log?`+${kj(t.k)} kJ · ${name} (saved)`:`Saved ${name}. Find it in Your meals to log it`);
   if(log)fdOpen("log"); else {renderCal();window.scrollTo({top:0});}
+}
+const MB_FRACS=[[1,"All of it"],[1/2,"½"],[1/3,"⅓"],[1/4,"¼"],[1/5,"⅕"],[1/6,"⅙"],[1/8,"⅛"]];
+function mbFracTxt(fr){const m=MB_FRACS.find(x=>Math.abs(x[0]-fr)<1e-6);return m&&fr<1?m[1]+" of it":Math.round(fr*100)+"%";}
+function mbAskHtml(){
+  if(!mb?.ask)return "";
+  const t=sumParts(mb.rows.filter(r=>r.g>0||!(r.b.g>0)).map(r=>partAt(r.b,r.g,r.wt)));
+  return `<div class="mbbox" id="mbAsk" style="margin:10px 0;border-color:var(--accent)">
+    <div class="fdhead" style="margin-top:0">How much of it did you eat?</div>
+    <div class="cehint" style="margin-top:0">The whole ${mb.rows.length>2?"recipe":"meal"} is ${kj(t.k)} kJ. Only your share is logged; the saved ${mb.rows.length>2?"recipe":"meal"} keeps all of it.</div>
+    <div class="aibtns" style="flex-wrap:wrap;gap:6px;margin-top:8px">${MB_FRACS.map(([f,l])=>`<button class="btn ${f===1?"ghost":"primary"}" style="flex:0 0 auto;padding:8px 14px" onclick="mbSave(true,${f})">${l}<small style="display:block;font-weight:500;opacity:.8">${kj(t.k*f)} kJ</small></button>`).join("")}</div>
+    <div class="cehint">Or weigh it: fill in Whole dish, cooked and Your portion above, then tap Save &amp; add again.</div>
+    <button class="btn ghost" style="width:100%;margin-top:6px" onclick="mb.ask=false;mbRender()">Cancel</button>
+  </div>`;
 }
 function mbDelete(){
   if(!mb?.edit)return;
@@ -7622,7 +7640,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v125"]};
+ data:["Save & Settings","Backup your data · v126"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
