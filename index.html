@@ -7068,7 +7068,9 @@ function mbReadList(){
   }
   const lines=mbSplit(t); let added=0, pend=0;
   // a first line without an amount that reads like a title names the dish
-  if(!mb.name&&lines.length>1&&!/\d/.test(lines[0])&&!mbParseLine(lines[0]).f){mb.name=lines.shift();}
+  // v131: only when it's clearly marked as one ("Chicken bake:", "# Chicken bake", "Recipe: ..."); a plain first line is an ingredient
+  const raw0=(t.split(/\n/)[0]||"").trim();
+  if(!mb.name&&lines.length>1&&!/\d/.test(raw0)&&(/:\s*$/.test(raw0)||/^#+\s|^\*\*.*\*\*$/.test(raw0)||/^recipe\b/i.test(raw0))){lines.shift();mb.name=raw0.replace(/^#+\s*|^recipe\s*:?\s*|[*:]+/gi,"").trim();}
   lines.forEach(l=>{
     const x=mbParseLine(l);
     if(x.dw){mb.dw=x.dw;return;} if(x.por){mb.por=x.por;return;}
@@ -7671,7 +7673,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v130"]};
+ data:["Save & Settings","Backup your data · v131"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
