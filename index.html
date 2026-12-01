@@ -6905,7 +6905,9 @@ function mbRender(){
     ${np?`<div class="fdhead" id="mbPendHead" style="margin:12px 0 4px;scroll-margin-top:70px">${mb.pend.every(q=>q.fromTable&&(q.kj||q.tot))?"Needs protein":"Needs numbers"} (${np})</div>
       <div class="cehint" style="margin-top:0">${mb.pend.some(q=>q.fromTable)?"Your table's kJ and fat are filled in per 100 g. Add the protein, or let Claude look up what's missing and keep your numbers.":"Type the kJ, protein and fat per 100 g from the packet, or let Claude look them up."}</div>
       ${mb.pend.map((q,j)=>mbPendHtml(q,j)).join("")}
-      <button class="btn ghost" style="width:100%;margin-top:6px" onclick="mbLookup()">✨ Look up ${mb.pend.some(q=>q.fromTable)?"the rest":np>1?`all ${np}`:"it"} with Claude</button>
+      ${mb.busy?`<div class="aiwait" style="margin-top:8px"><span class="aispin"></span>${escH(mb.busy)}</div>`:""}
+      ${mb.err?`<div class="aierr" style="margin-top:8px">${escH(mb.err)}</div>`:""}
+      ${np>1?`<button class="btn ghost" style="width:100%;margin-top:6px" onclick="mbLookup()">✨ Look up ${mb.pend.some(q=>q.fromTable)?"the rest":`all ${np}`} with Claude</button>`:""}
       ${mb.pend.filter(mbPendReady).length>1?`<button class="btn ghost" style="width:100%;margin-top:6px" onclick="mbPendUseAll()">Use all ${mb.pend.filter(mbPendReady).length} as they are</button>`:""}`:""}
     ${!mb.rows.length&&!np?`<div class="cehint">Or add them one at a time with the food box below.</div>`:""}
     <div class="cerow" style="margin-top:10px"><label>Whole dish, cooked (g)<input id="mbDw" class="calinput" type="text" inputmode="decimal" value="${mb.dw||""}" placeholder="optional" oninput="mb.dw=parseFloat(this.value)||0;mbTotals()"></label><label>Your portion (g)<input id="mbPor" class="calinput" type="text" inputmode="decimal" value="${mb.por||""}" placeholder="optional" oninput="mb.por=parseFloat(this.value)||0;mbTotals()"></label></div>
@@ -7085,6 +7087,7 @@ function mbPendHtml(q,j){
   return `<div class="mbpend">
     <div class="mbpend1"><span>${escH(q.name)}${q.hint?` <small>(${escH(q.hint)})</small>`:""}</span>
       <span>${inp("g","g","62px")} g<button class="rm" onclick="mb.pend.splice(${j},1);mbRender()" aria-label="Remove">×</button></span></div>
+    <button class="btn ghost" style="width:100%;margin:6px 0;padding:8px" onclick="mbLookup(${j})">✨ Look it up with Claude</button>
     <div class="mbpend2">${inp("kj","kJ /100 g","92px")}${inp("p","protein","70px")}${inp("f","fat","58px")}<button class="btn primary" style="padding:6px 12px" onclick="mbPendUse(${j})">Use</button></div>
   </div>`;
 }
@@ -7178,8 +7181,11 @@ function mbApplyAi(out,replace){
   return guessed;
 }
 function mbNeedKey(){if(aiKey)return false;mb.err="Looking things up uses your Claude API key. Add it once in Settings, or type the numbers yourself.";mbRender();return true;}
-async function mbLookup(){
+async function mbLookup(only){
   if(!mb||mb.busy||!mb.pend.length||mbNeedKey())return;
+  // v132: one row at a time (✨ on the row), or all of them
+  const all=mb.pend;
+  if(only!=null)mb.pend=[all[only]];
   const list=mb.pend.map((q,j)=>`${j}: ${q.g>0?q.g+" g ":""}${q.hint&&!q.tot?q.hint+" ":""}${q.name}${q.wt?" ("+q.wt+")":""}`
     +(q.fromTable&&q.kj?` [known per 100 g: ${q.kj} kJ${q.f!==""?`, ${q.f} g fat`:""}${q.c!=null?`, ${q.c} g carbs`:""}]`:"")
     +(q.tot?` [no amount given; whole amount used has ${q.hint.replace(/ in all$/,"")}]`:"")).join("\n");
@@ -7193,9 +7199,13 @@ async function mbLookup(){
       if(q.tot&&i.grams>0){const m=100/i.grams; if(q.tot.k!=null)i.kj_per_100=q.tot.k*m; if(q.tot.f!=null)i.fat_per_100=q.tot.f*m; if(q.tot.c!=null)i.carbs_per_100=q.tot.c*m; if(q.tot.p!=null)i.protein_per_100=q.tot.p*m; return;}
       if(n(q.kj)!=null)i.kj_per_100=n(q.kj); if(n(q.f)!=null)i.fat_per_100=n(q.f); if(n(q.p)!=null)i.protein_per_100=n(q.p); if(q.c!=null)i.carbs_per_100=q.c;
       i.name=q.name;});
-    const done=new Set(); mbApplyAi({...out,dish:"",dish_weight_g:0,portion_g:0},done);
-    mb.pend=mb.pend.filter((q,j)=>!done.has(j));
-  }catch(e){mb.err=e.message||"Something went wrong.";}
+    const done=new Set(), guessed=mbApplyAi({...out,dish:"",dish_weight_g:0,portion_g:0},done);
+    const left=mb.pend.filter((q,j)=>!done.has(j));
+    mb.pend=only!=null?all.filter((q,j)=>j!==only).concat(left):left;
+    if(done.size)toast(`Claude added ${done.size>1?done.size+" ingredients":mb.rows.at(-1)?.b.n||"it"}`);
+    else mb.err="Claude didn't send numbers back. Try again, or type them.";
+    if(guessed)mb.err=`You didn't give ${guessed>1?"some amounts":"an amount"}, so Claude guessed. Check the grams in the list above.`;
+  }catch(e){if(only!=null)mb.pend=all; mb.err=e.message||"Something went wrong.";}
   mb.busy=""; mbRender();
 }
 function mbPhoto(){if(!mb||mb.busy||mbNeedKey())return;const f=document.getElementById("mbFile");f.value="";f.click();}
@@ -7673,7 +7683,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v131"]};
+ data:["Save & Settings","Backup your data · v132"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
