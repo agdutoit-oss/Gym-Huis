@@ -6366,13 +6366,20 @@ const FC_YIELD={"Ribeye Steak (cooked)":.75,"Sirloin Steak (cooked)":.75,"Rump S
 const FC_YIELD_WORDS=[
  [/\bbrown rice\b/,2.5],[/\b(rice|basmati|jasmine)\b/,2.8],[/\b(pasta|spaghetti|macaroni|penne|fusilli|linguine|fettuccine|tagliatelle|lasagne sheets?|noodles?)\b/,2.25],
  [/\bcouscous\b/,2.4],[/\bquinoa\b/,2.7],[/\b(bulgur|bulgar)\b/,2.8],[/\bbarley\b/,3],[/\blentils?\b/,2.5],[/\b(chickpeas?|kidney beans?|black beans?|butter beans?|sugar beans?|haricot beans?|dried beans?)\b/,2.4],
- [/\b(pap|mealie ?meal|maize ?meal|polenta|samp)\b/,3],
+ [/\b(pap|mealie ?meal|maize ?meal|polenta|samp)\b/,3],[/\b(risotto|arborio)\b/,3],
  [/\bbacon\b/,.35],[/\b(boerewors|wors|sausages?)\b/,.8],[/\bmince\b/,.72],[/\b(fish|salmon|hake|kingklip|snoek|trout|cod|tuna steak|yellowtail|prawns?)\b/,.8],
  [/\b(steak|ribeye|sirloin|rump|fillet|t-bone|brisket|chuck|beef|lamb|mutton|pork|chops?|chicken|turkey|duck|liver)\b/,.75]];
 const FC_YIELD_NOT=/\b(tinned|canned|tin|can|instant|cakes?|crackers?|milk|sauce|soup|sandwich|burger|wrap|pie|pizza|curry|stew|roll|nuggets?|biltong|dro[eë]wors|polony|salami|viennas?|deli|cold ?meat|smoked|pat[eé]|kfc|nando'?s|steers|spur|wimpy|mcdonald'?s|debonairs|chicken licken|fried rice|stock|broth|powder|protein)\b/;
 function fcYieldByName(n){n=fcFold(n);if(FC_YIELD_NOT.test(n))return 0;const h=FC_YIELD_WORDS.find(([re])=>re.test(n));return h?h[1]:0;}
-function fcYield(f){if(!f||f.each||f.parts?.length)return 0;return FC_YIELD[f.n]||(f.c==="My foods"?fcYieldByName(f.n):0);}
-function fcNative(f){if(f?.st)return f.st;return /\(raw|\b(raw|uncooked|dried|dry(?!-aged))\b/i.test(f?.n||"")?"raw":"cooked";}
+function fcYield(f){if(!f||f.each||f.parts?.length)return 0;if(f.y>0)return f.y;return FC_YIELD[f.n]||(f.c==="My foods"?fcYieldByName(f.n):0);}
+function fcNative(f){if(f?.st)return f.st;if(/\(raw|\b(raw|uncooked|dried|dry(?!-aged))\b/i.test(f?.n||""))return "raw";
+  // v133: rice, pasta or a risotto packet with dry numbers (over 250 kcal per 100 g; cooked rice is ~130) is raw
+  if(!/\bcooked\b/i.test(f?.n||"")&&fcYield(f)>1&&f.k>250)return "raw";
+  return "cooked";}
+// v133: grams on the scale (weighed raw or cooked) for grams of the food as its numbers are given
+function fcAsWeighed(f,g,wt){const y=fcYield(f);if(!y||!wt||wt===fcNative(f))return g;return wt==="raw"?g/y:g*y;}
+// a portion ("1 serving · 88 g") in the grams you weigh it at
+function fcUnitW(f,wt){const u=fcUnitOf(f);if(!u||f.each||!wt||!fcYield(f))return u;return [Math.round(fcAsWeighed(f,u[0],wt)*10)/10,u[1]];}
 // grams of the food as its numbers are given, from grams weighed raw or cooked
 function fcAsListed(f,g,wt){const y=fcYield(f);if(!y||!wt||wt===fcNative(f))return g;return wt==="raw"?g*y:g/y;}
 // raw or cooked you weighed it last time, else the food's own state
@@ -6391,7 +6398,11 @@ function fcLastEntry(name){
   return null;
 }
 let fcWt=null;   // "raw" or "cooked" for foods with a yield
-function fcSetWt(w){fcWt=w;fcRender();}
+function fcSetWt(w){
+  // keep the same amount of food: 88 g raw becomes 264 g cooked, then type what the scale says
+  const gEl=document.getElementById("fcGrams"), g=parseFloat(gEl?.value);
+  if(fcSel&&g>0&&fcWt&&w!==fcWt)gEl.value=Math.round(fcAsWeighed(fcSel,fcAsListed(fcSel,g,fcWt),w));
+  fcWt=w;fcRender();}
 
 let fcSel=null;      // the chosen food
 let fcNum=null;      // a number typed in the food box: {n, g:true if followed by "g"}
@@ -6490,16 +6501,16 @@ function fcPick(name){
   let f=findFood(name);
   if(!f){f=partFoods().find(x=>x.n===name); if(!f)return; myFoods.unshift(f); saveMyFoods();}   // an ingredient becomes a food of its own
   fcOther=!!f.dw; fcWeighOpen=!mb&&!!f.meal&&!!f.each&&!!f.parts?.length;   // v130: dishes open on grams
-  fcSel=f; fcWt=fcYield(f)?(fcLastWt(f.n)||fcNative(f)):null; fpInit(f); fcEditOpen=false;
+  fcSel=f; fcWt=fcYield(f)?(fcLastWt(f.n)||(fcYield(f)>1?"cooked":fcNative(f))):null;   // v133: rice, pasta, risotto: weighed cooked fpInit(f); fcEditOpen=false;
   const el=document.getElementById("fcFood"); el.value=f.n;
   document.getElementById("fcSuggest").innerHTML="";
   const g=document.getElementById("fcGrams");
   if(fcNum){
-    const u=fcUnitOf(f);
+    const u=fcUnitW(f,fcWt);
     g.value = (!fcNum.g && u && fcNum.n<=24) ? fcNum.n*u[0] : Math.round(fcNum.n);
     fcGramsManual=true;
   }else if(!fcGramsManual||!g.value){
-    const u=fcUnitOf(f);
+    const u=fcUnitW(f,fcWt);
     let last=f.each?null:fcLastAmount(f.n);
     // last time was about a whole number of portions (215 g ≈ 4 slices of 54 g): use that
     if(last&&u&&f.c==="My foods"){const c=Math.round(last/u[0]);if(c>=1&&Math.abs(last-c*u[0])<=Math.max(2,last*0.02))last=Math.round(c*u[0]*10)/10;}
@@ -6544,7 +6555,7 @@ function fcRender(){
     prev.innerHTML=mb?`Type an ingredient, pick it from the list and enter the amount, then tap Add to the meal. Do that for each one.`:`Type what you ate. Pick a food from the list and tap an amount, or tap ✨ Ask Claude for anything else, like a takeaway meal.`;
     return;
   }
-  const u=fcUnitOf(fcSel), sz=fcSizesOf(fcSel), uo=uoM(fcSel);
+  const u=fcUnitW(fcSel,fcWt), sz=fcSizesOf(fcSel), uo=uoM(fcSel);
   if(gEl)gEl.placeholder=fcSel.each?"how many":uo;
   let opts;
   if(sz)opts=sz;
@@ -6575,7 +6586,8 @@ function fcRender(){
   const r=fcTotal(g), wtS=fcYield(fcSel)?` weighed ${fcWt},`:"";
   const cn=u&&!sz&&(fcSel.c==="My foods"||fcSel.each)?g/u[0]:0, cnt=cn>0&&Math.abs(cn*2-Math.round(cn*2))<0.02?Math.round(cn*2)/2:0;
   const how=fcSel.each?`${cnt?`${fcFrac(cnt)} ${cnt>1?fcPlural(u[1]):u[1]}`:`${g} ×`}`:`${cnt?`${fcFrac(cnt)} ${cnt>1?fcPlural(u[1]):u[1]} · `:""}${Math.round(r.g)} ${uo}${wtS}`;
-  const conv=wtS&&fcWt!==fcNative(fcSel)?`<div class="fcconv">${Math.round(g)} g ${fcWt} ≈ ${Math.round(fcAsListed(fcSel,g,fcWt))} g ${fcNative(fcSel)}</div>`:"";
+  const mineY=fcSel.c==="My foods", yy=fcYield(fcSel), yS=yy>=1?`raw ×${r1(yy)} = cooked`:`cooked = raw ×${r2(yy)}`;
+  const conv=wtS&&fcWt!==fcNative(fcSel)?`<div class="fcconv">${Math.round(g)} g ${fcWt} ≈ ${Math.round(fcAsListed(fcSel,g,fcWt))} g ${fcNative(fcSel)} (${yS}${fcSel.y?", your weighing":""})${mineY?` <button class="mblink" style="font-size:12px;padding:0" onclick="fcEditStart()">✎ change</button>`:""}</div>`:"";
   prev.innerHTML=`<div class="fck">${kj(r.k)}<small> kJ</small></div>
     <b>${how} ${escH(fcSel.n)}</b> · ${Math.round(r.p)} g protein · ${Math.round(r.f)} g fat${conv}`;
 }
@@ -6594,7 +6606,7 @@ function fcAdd(){
     toast(`Added ${fcSel.n} to the meal`);
   }else{
   const r=fcTotal(g);
-  const u=fcUnitOf(fcSel), cn=u?g/u[0]:1, cnt=Math.abs(cn-Math.round(cn))<0.02?Math.round(cn):1, q=cnt>=1&&cnt<=24?cnt:1;
+  const u=fcUnitW(fcSel,wt), cn=u?g/u[0]:1, cnt=Math.abs(cn-Math.round(cn))<0.02?Math.round(cn):1, q=cnt>=1&&cnt<=24?cnt:1;
   const one=fcCalc(fcSel,g/q,wt);
   const ent={kcal:r.k,label:fcSel.n,food:fcSel.n,p:r1(r.p),f:r1(r.f),q,unit:{kcal:one.k,p:one.p,f:one.f}};
   if(!fcSel.each){ent.g=Math.round(r.g);ent.unit.g=r.g/q;ent.unit.kcal=fcSel.k*fcAsListed(fcSel,g,wt)/q/100;}
@@ -6687,7 +6699,9 @@ function fcEditDraw(){
     ${bi?`<div class="cehint" style="margin-bottom:4px">This food came with the app. Type the numbers off your packet; they replace the app's numbers on this phone.${f.stock?` The app's own: ${kj(f.stock.k)} kJ, ${f.stock.p} g protein, ${f.stock.f} g fat.`:""}</div>`
       :`<input id="feName" class="calinput" style="width:100%" value="${escH(f.n)}" placeholder="Name" oninput="fcEditWt()">`}
     <div id="feWt"><div class="fcwt" style="margin:10px 0 0"><span>Numbers are for it</span>${["cooked","raw"].map(w=>`<button id="feWt_${w}" onclick="fcEditSt='${w}';fcEditWt()">${w==="raw"?"Raw":"Cooked"}</button>`).join("")}</div>
-    <div class="cehint" style="margin-top:4px">A packet label "as packed" is raw (dry).</div></div>
+    <div class="cehint" style="margin-top:4px">A packet label "as packed" is raw (dry).</div>
+    <div class="cehint" style="margin:10px 0 4px">Cooked weight: cook it once and weigh it, raw and cooked. Leave empty if it doesn't change.</div>
+    <div class="cerow"><label>Raw (g)<input id="feYr" class="calinput" type="text" inputmode="decimal"></label><label>Cooked (g)<input id="feYc" class="calinput" type="text" inputmode="decimal"></label></div></div>
     <div class="cehint" style="margin:10px 0 4px">Per ${per}:</div>
     <div class="cerow">
       <label>kJ<input id="feK" class="calinput" type="text" inputmode="decimal" value="${kj(f.k)}"></label>
@@ -6698,12 +6712,15 @@ function fcEditDraw(){
     <div class="aibtns"><button class="btn primary" onclick="fcEditSave()">Save</button><button class="btn ghost" onclick="fcEditOpen=false;fcRender()">Cancel</button></div>
     ${bi&&f.stock?`<button class="mblink" style="margin-top:10px" onclick="fcEditReset()">↺ Reset to the app's numbers</button>`:""}
   </div>`;
+  // v133: raw → cooked weights, prefilled with this food's ratio
+  const y=fcYield(f), u=fcUnitOf(f), base=u&&!f.each?Math.round(u[0]):100;
+  if(y){const yr=document.getElementById("feYr"),yc=document.getElementById("feYc");if(yr)yr.value=base;if(yc)yc.value=Math.round(base*y);}
   fcEditWt();
 }
 function fcEditWt(){
   const f=fcSel, w=document.getElementById("feWt"); if(!f||!w)return;
   const nm=document.getElementById("feName")?.value||f.n;
-  w.style.display=f.c==="My foods"&&!f.each&&!f.parts?.length&&fcYieldByName(nm)>0?"":"none";
+  w.style.display=f.c==="My foods"&&!f.each&&!f.parts?.length?"":"none";   // v133: any of your own foods
   ["cooked","raw"].forEach(x=>document.getElementById("feWt_"+x)?.classList.toggle("on",fcEditSt===x));
 }
 function fcEditSave(){
@@ -6729,7 +6746,12 @@ function fcEditSave(){
     f.n=name; saveCal();
   }
   f.k=toKcal(kJin); f.p=r1(p||0); f.f=r1(fat||0);
-  if(!f.each&&fcYieldByName(name)>0)f.st=fcEditSt; else delete f.st;
+  if(!f.each&&!f.parts?.length){
+    // v133: the raw and cooked weights set this food's own ratio (blank = the app's guess from the name, or none)
+    const yr=num("feYr"), yc=num("feYc"), def=fcYieldByName(name);
+    if(yr>0&&yc>0){const y=Math.round(yc/yr*1000)/1000; if(def&&Math.abs(y-def)<0.005)delete f.y; else f.y=y;} else delete f.y;
+    if(fcYieldByName(name)>0||f.y)f.st=fcEditSt; else delete f.st;
+  }else delete f.st;
   saveMyFoods(); fcEditOpen=false;
   fcGramsManual=true; fcSel=null; fcPick(name); renderFoodCalc();
   toast(`Saved ${name}`);
@@ -7683,7 +7705,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v132"]};
+ data:["Save & Settings","Backup your data · v133"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
