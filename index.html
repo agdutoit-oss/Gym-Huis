@@ -729,6 +729,13 @@
   .fdlead{font-size:13px;color:var(--dim);margin-bottom:12px;line-height:1.45}
   .fdbtns{display:flex;gap:8px;margin:10px 0 4px}
   #fdScanSlot:not(:empty){margin-top:12px}
+  .lblstep{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+  .lblsthd{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;margin-bottom:10px}
+  .lblsthd span{flex:0 0 22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center}
+  .lblsthd em{font-style:normal;font-weight:500;color:var(--dim);font-size:13px}
+  .lblstep .fdbtns{margin-bottom:8px}
+  #lblFrontMsg:not(:empty){display:flex;gap:10px;align-items:center;font-size:13px;margin-bottom:8px}
+  #lblFrontMsg .lblimg{width:44px;height:44px}
   .fdact{margin-top:18px;font-size:13px;color:var(--dim)}
   .fdact summary{cursor:pointer;color:var(--accent2);font-weight:600;padding:4px 0}
   .fdact[open] summary{margin-bottom:8px}
@@ -1263,7 +1270,7 @@
 
   <!-- TIMER -->
   <div class="view" id="v-timer">
-    <div class="fdbar" id="fdBar" style="display:none"><button class="eqback" onclick="fdOpen('home')">‹ Back</button><div class="fdttl" id="fdTtl"></div></div>
+    <div class="fdbar" id="fdBar" style="display:none"><button class="eqback" onclick="fdOpen(fdPanel==='meals'?'mine':'home')">‹ Back</button><div class="fdttl" id="fdTtl"></div></div>
     <div id="calToday">
     <div id="fdTop">
     <div id="calDateBar"></div>
@@ -1272,10 +1279,18 @@
     </div>
     <div id="fdHome" class="fdtiles"></div>
     <div id="fdScan" class="fdpanel" style="display:none">
-      <div class="fdlead">Photograph the nutrition table on a packet. Claude reads it, you check the numbers, and it's saved to your foods.</div>
-      <input type="text" id="lblName" class="calinput" style="width:100%" placeholder="Name (optional), e.g. Woolies biltong" autocomplete="off">
-      <div class="fdbtns"><button class="btn primary" onclick="lblStart(true)">📷 Take photo</button><button class="btn ghost" onclick="lblStart(false)">🖼 Upload photo</button></div>
-      <button class="fcplustype" onclick="lblManual()">No photo? Type the label numbers</button>
+      <div class="fdlead">Two photos: the front of the packet for its name, then the nutrition table for the numbers. You check them, and it's saved to My foods.</div>
+      <div class="lblstep">
+        <div class="lblsthd"><span>1</span>Front of the packet <em>for the name</em></div>
+        <div class="fdbtns"><button class="btn ghost" onclick="lblFront(true)">📷 Take photo</button><button class="btn ghost" onclick="lblFront(false)">🖼 Upload photo</button></div>
+        <div id="lblFrontMsg"></div>
+        <input type="text" id="lblName" class="calinput" style="width:100%" placeholder="Or type the name, e.g. Woolies biltong" autocomplete="off" oninput="lblNameTyped()">
+      </div>
+      <div class="lblstep">
+        <div class="lblsthd"><span>2</span>Nutrition label <em>for the numbers</em></div>
+        <div class="fdbtns"><button class="btn primary" onclick="lblStart(true)">📷 Take photo</button><button class="btn ghost" onclick="lblStart(false)">🖼 Upload photo</button></div>
+        <button class="fcplustype" onclick="lblManual()">No photo? Type the label numbers</button>
+      </div>
       <div id="fdScanSlot"></div>
     </div>
     <div id="fdMeals" class="fdpanel" style="display:none"></div>
@@ -1296,6 +1311,8 @@
       </div>
       <input type="file" id="lblCam" accept="image/*" capture="environment" style="display:none" onchange="lblPicked(this)">
       <input type="file" id="lblFile" accept="image/*" style="display:none" onchange="lblPicked(this)">
+      <input type="file" id="lblFrontCam" accept="image/*" capture="environment" style="display:none" onchange="lblFrontPicked(this)">
+      <input type="file" id="lblFrontFile" accept="image/*" style="display:none" onchange="lblFrontPicked(this)">
       <div id="lblHome"><div id="lblBox"></div></div>
       <div id="fcSuggest" class="fcsug"></div>
       <div id="fcAi"></div>
@@ -1307,8 +1324,6 @@
       <div id="fcPreview" class="fcprev"></div>
       <div id="fcEdit"></div>
       <button class="btn primary" id="fcAddBtn" style="width:100%" onclick="fcAdd()">Add</button>
-      <div id="fcRecent" class="fcrecent"></div>
-      <div id="fcMeals" class="fcrecent"></div>
     </div>
     <div id="fdLogRest">
 
@@ -1330,8 +1345,12 @@
     </div><!-- /fdLogRest -->
 
     <div id="fdMine" class="fdpanel" style="display:none">
-      <input type="text" id="fdMineQ" class="calinput" style="width:100%;margin-bottom:10px" placeholder="Search your foods" autocomplete="off" oninput="fdRenderMine()">
-      <div class="fdlead" style="margin-bottom:8px">Tap a food to log it. To fix its numbers (yours or one that came with the app), tap it, then ✎ Edit this food's numbers.</div>
+      <input type="text" id="fdMineQ" class="calinput" style="width:100%;margin-bottom:10px" placeholder="Search your foods and meals" autocomplete="off" oninput="fdRenderMine()">
+      <button class="btn primary" style="width:100%;margin-bottom:6px" onclick="mbStart()">🥪 Make a meal or dish</button>
+      <div class="fdlead" style="margin-bottom:12px">Paste a recipe, take a photo of one, or add the ingredients one by one.</div>
+      <div id="mfMeals"></div>
+      <div class="fdhead" id="mfFoodsHd">Foods · tap one to log it</div>
+      <div class="fdlead" style="margin-bottom:8px">To fix a food's numbers (yours or one that came with the app), tap it, then ✎ Edit this food's numbers.</div>
       <div id="mfList"></div>
     </div>
 
@@ -7310,7 +7329,7 @@ function mbSave(log,fr){
   }
   mb=null; fcSel=null; fpRows=null;
   document.getElementById("fcFood").value=""; document.getElementById("fcGrams").value=""; document.getElementById("fcSuggest").innerHTML="";
-  toast(log?`+${kj(t.k)} kJ · ${name} (saved)`:`Saved ${name}. Find it in Your meals to log it`);
+  toast(log?`+${kj(t.k)} kJ · ${name} (saved)`:`Saved ${name}. Find it in My foods to log it`);
   if(log)fdOpen("log"); else {renderCal();window.scrollTo({top:0});}
 }
 const MB_FRACS=[[1,"All of it"],[1/2,"½"],[1/3,"⅓"],[1/4,"¼"],[1/5,"⅕"],[1/6,"⅙"],[1/8,"⅛"]];
@@ -7378,11 +7397,49 @@ function lblStart(cam){
     <div class="aibtns"><button class="btn primary" onclick="document.getElementById('lblBox').innerHTML='';toggleSettings()">Open Settings</button></div></div>`;return;}
   const f=document.getElementById(cam?"lblCam":"lblFile"); f.value=""; f.click();
 }
+// Photo of the packet front: Claude reads the product name and brand into the name box
+const LBL_NAME_TOOL={name:"save_name",description:"Record the product name read from the front of the packet. Call this once.",strict:true,
+  input_schema:{type:"object",properties:{
+    name:{type:"string",description:"Brand plus product name as printed, short, e.g. 'Woolworths Lean Beef Biltong Snapsticks' or 'Monteverde Mushroom Risotto'. Empty if no product can be seen."}
+  },required:["name"],additionalProperties:false}};
+let lblFrontImg="", lblFrontBusy=false;
+function lblNameTyped(){if(lblRes){lblRes.typed=(document.getElementById("lblName").value||"").trim();const n=document.getElementById("lblN");if(n)n.value=lblRes.typed||lblRes.name;}}
+function lblFront(cam){
+  if(lblFrontBusy)return;
+  if(!aiKey){document.getElementById("lblFrontMsg").innerHTML=`<div>Reading packets uses your Claude API key. <button class="gylink" style="padding:0" onclick="toggleSettings()">Add it in Settings</button>, or type the name below.</div>`;return;}
+  const f=document.getElementById(cam?"lblFrontCam":"lblFrontFile"); f.value=""; f.click();
+}
+async function lblFrontPicked(inp){
+  const file=inp.files&&inp.files[0]; if(!file)return;
+  const msg=document.getElementById("lblFrontMsg"), nm=document.getElementById("lblName");
+  lblFrontBusy=true; msg.innerHTML=`<div>✨ Claude is reading the packet…</div>`;
+  try{
+    lblFrontImg=await lblShrink(file,1000);
+    const body={model:AI_MODEL,max_tokens:1500,output_config:{effort:"low"},...(aiNoFallback?{}:{fallbacks:"default"}),
+      system:`You read the front of food packaging for a food diary app in ${aiCountry}. Give the brand (or store, e.g. Woolworths, Pick n Pay, Checkers) and the product name with its flavour or variety as printed, short and in normal capitals. Don't add weights, claims or slogans. Then call save_name once.`,
+      tools:[LBL_NAME_TOOL],tool_choice:{type:"auto"},
+      messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:lblFrontImg.split(",")[1]}},{type:"text",text:"What is this product called? Call save_name."}]}]};
+    let res;
+    for(let t=0;t<2;t++){
+      try{res=await aiCall(body);break;}
+      catch(e){if(e.status===400&&/fallback/i.test(e.raw)&&body.fallbacks){delete body.fallbacks;aiNoFallback=true;continue;}
+        if(e.status===400&&/effort|output_config/i.test(e.raw)&&body.output_config){delete body.output_config;continue;}
+        throw e;}
+    }
+    const call=(res?.content||[]).find(b=>b.type==="tool_use"&&b.name==="save_name");
+    const x=call?(typeof call.input==="string"?JSON.parse(call.input):call.input):null;
+    const name=String(x?.name||"").trim().slice(0,80);
+    if(!name)throw new Error("Claude couldn't see a product name in that photo. Try again, or type it below.");
+    nm.value=name; lblNameTyped();
+    msg.innerHTML=`<img class="lblimg" src="${lblFrontImg}" alt=""><div>✓ Got the name. Change it below if it's not right, then take the label photo.</div>`;
+  }catch(e){msg.innerHTML=`<div class="aierr">${escH(e.message||"Something went wrong.")}</div>`;}
+  finally{lblFrontBusy=false;}
+}
 // Shrink the photo so it uploads quickly (labels stay readable at ~1600 px)
-function lblShrink(file){
+function lblShrink(file,mx){
   return new Promise((ok,bad)=>{
     const url=URL.createObjectURL(file), im=new Image();
-    im.onload=()=>{const m=1600, sc=Math.min(1,m/Math.max(im.width,im.height));
+    im.onload=()=>{const m=mx||1600, sc=Math.min(1,m/Math.max(im.width,im.height));
       const c=document.createElement("canvas"); c.width=Math.round(im.width*sc); c.height=Math.round(im.height*sc);
       c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg",0.85));};
     im.onerror=()=>{URL.revokeObjectURL(url);bad(new Error("That photo couldn't be opened. Try another one."));};
@@ -7472,7 +7529,7 @@ function lblSave(){
   if(i>=0)myFoods[i]=food; else myFoods.unshift(food);
   saveMyFoods(); lblClose();
   toast(`Saved ${name}`);
-  if(fdPanel==="scan"){const ln=document.getElementById("lblName");if(ln)ln.value="";fdOpen("log");}
+  if(fdPanel==="scan"){const ln=document.getElementById("lblName");if(ln)ln.value="";const fm=document.getElementById("lblFrontMsg");if(fm)fm.innerHTML="";lblFrontImg="";fdOpen("log");}
   fcSel=null;fcNum=null;fcPick(food.n);
   renderFoodCalc();
 }
@@ -7736,7 +7793,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v134"]};
+ data:["Save & Settings","Backup your data · v135"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -7755,7 +7812,7 @@ let fdPanel="home", fdMacOpen=false;
   document.querySelectorAll(".fdbar").forEach(b=>{
   if(y>lastY+6&&y>160)b.classList.add("hide"); else if(y<lastY-6||y<160)b.classList.remove("hide");});
   if(Math.abs(y-lastY)>6)lastY=y;},{passive:true});})();
-const FD_TTL={log:"Log food",scan:"Scan a label",meals:"Meals & dishes",mine:"My foods",weigh:"Weigh in",target:"Target & goal",reports:"Reports"};
+const FD_TTL={log:"Log food",scan:"Scan a label",meals:"Make a meal or dish",mine:"My foods",weigh:"Weigh in",target:"Target & goal",reports:"Reports"};
 function fdOpen(p){
   fdPanel=p||"home"; document.getElementById("fdBar")?.classList.remove("hide");
   if(p!=="meals"&&mb){mb=null;fcSel=null;fpRows=null;}
@@ -7770,6 +7827,7 @@ function fdOpen(p){
   window.scrollTo({top:0});
 }
 function fdSync(){
+  if(fdPanel==="meals"&&!mb)fdPanel="mine";   // meals live in My foods; "meals" is only the builder now
   const p=fdPanel, show=(id,on)=>{const e=document.getElementById(id);if(e)e.style.display=on?"":"none";};
   show("fdBar",p!=="home"); const t=document.getElementById("fdTtl"); if(t)t.textContent=FD_TTL[p]||"";
   show("calToday",p!=="reports"); show("calHistoryView",p==="reports");
@@ -7789,9 +7847,8 @@ function fdRenderHome(){
   const tile=(cls,ic,b,sub,on)=>`<button class="fdtile ${cls}" onclick="${on}"><i>${ic}</i>${cls?"<div>":""}<b>${b}</b><span>${sub}</span>${cls?"</div>":""}</button>`;
   el.innerHTML=
     tile("hero","🍽",isT?"Log food":`Log food · ${dayLabel(selKey)}`,n?`${n} item${n>1?"s":""} · ${kj(calEaten(selKey))} kJ eaten`:"Nothing logged yet","fdOpen('log');setTimeout(()=>document.getElementById('fcFood')?.focus(),60)")
-   +tile("","📷","Scan a label","Save a packet food from its nutrition table","fdOpen('scan')")
-   +tile("","🥪","Meals & dishes",meals?`${meals} saved · make one or paste a recipe`:"Make one or paste a recipe","fdOpen('meals')")
-   +tile("","⭐","My foods",foods?`${foods} saved`:"Foods you add land here","fdOpen('mine')")
+   +tile("","📷","Scan a label","Packet photo for the name, label for the numbers","fdOpen('scan')")
+   +tile("","⭐","My foods",foods||meals?[foods?`${foods} food${foods>1?"s":""}`:"",meals?`${meals} meal${meals>1?"s":""}`:""].filter(Boolean).join(" · "):"Your foods, meals & dishes","fdOpen('mine')")
    +tile("","⚖️","Weigh in",wsub,"fdOpen('weigh')")
    +tile("","🎯","Target & goal",`${kj(calTargetFor(todayKey()))} kJ a day`,"fdOpen('target')")
    +tile("","📊","Reports","Day, week, month, PDF for your dietician","fdOpen('reports')");
@@ -7811,6 +7868,8 @@ function fdLogFood(i){const f=myFoods[i];if(!f)return;fdOpen("log");fcSel=null;f
 function fdRenderMine(){
   const ml=document.getElementById("mfList"); if(!ml)return;
   const q=(document.getElementById("fdMineQ")?.value||"").trim().toLowerCase();
+  const ms=myFoods.map((f,i)=>[f,i]).filter(([f])=>f.meal&&(!q||f.n.toLowerCase().includes(q))), mm=document.getElementById("mfMeals");
+  if(mm)mm.innerHTML=ms.length?`<div class="fdhead">Meals & dishes · tap one to change it</div>`+ms.map(([f,i])=>`<div class="fitem"><div class="fi-info" onclick="mbStart(${i})" style="cursor:pointer"><div class="fi-n">${escH(f.n)} <span style="color:var(--accent2);font-weight:600;font-size:12px">✎</span></div><div class="fi-m2">${f.parts?.length||0} ingredient${f.parts?.length===1?"":"s"} · ${fdKjOf(f)}</div></div><button class="fdlog" onclick="fdLogMeal(${i})">Log</button></div>`).join("")+`<div style="height:14px"></div>`:"";
   const fs=myFoods.map((f,i)=>[f,i]).filter(([f])=>!f.meal&&(!q||f.n.toLowerCase().includes(q)));
   ml.innerHTML=fs.length?fs.map(([f,i])=>`<div class="fitem"><div class="fi-info" onclick="fdLogFood(${i})" style="cursor:pointer"><div class="fi-n">${escH(f.n)}</div><div class="fi-m2">${f.each?`each · ${kj(f.k)} kJ`:`per 100 ${f.ml?"ml":"g"} · ${kj(f.k)} kJ${f.u?` · 1 = ${f.u[0]} ${f.ml?"ml":"g"}`:""}`} · ${f.p} g protein · ${f.f} g fat</div></div><button class="rm" onclick="rmMyFood(${i})">×</button></div>`).join("")
     :`<div class="addhint">${q?"No food matches that.":"No saved foods yet. Scan a label or look a food up with Claude and it's saved here."}</div>`;
