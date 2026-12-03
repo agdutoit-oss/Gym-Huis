@@ -7504,10 +7504,11 @@ function lblRender(){
       <label>Protein g${per}<input type="text" inputmode="decimal" id="lblP" class="calinput" value="${r.p}"></label>
       <label>Fat g${per}<input type="text" inputmode="decimal" id="lblF" class="calinput" value="${r.f}"></label>
       <label>Carbs g${per}<input type="text" inputmode="decimal" id="lblC" class="calinput" value="${r.c}"></label>
-      ${W?"":`<label>One ${escH(r.word)} (${u})<input type="text" inputmode="decimal" id="lblS" class="calinput" placeholder="none" value="${r.srv||""}"></label>
+      <label>${W?`Weighs (${u}) · optional`:`One ${escH(r.word)} (${u})`}<input type="text" inputmode="decimal" id="lblS" class="calinput" placeholder="${W?"don't know":"none"}" value="${r.srv||""}"></label>
+      ${W?"":`
       <label>Measured in<select id="lblU" class="calinput" onchange="lblRes.ml=this.value==='ml';lblKeep();lblRender()"><option value="g"${r.ml?"":" selected"}>grams (food)</option><option value="ml"${r.ml?" selected":""}>ml (drink)</option></select></label>`}
     </div>
-    ${W?`<div class="lblnote">Saved as 1 meal, so you can log it as 1 (or ½, 2…) without knowing its weight.</div>`:""}
+    ${W?`<div class="lblnote">${r.srv>0?`Numbers for one ${r.srv} ${u} ${escH(r.word)}. Switch back to see them per 100 ${u}.`:"Saved as 1 meal, so you can log it as 1 (or ½, 2…) without knowing its weight."}</div>`:""}
     ${r.note?`<div class="lblnote">ℹ ${escH(r.note)}</div>`:""}
     ${off?`<div class="aiconf rough">⚠ Protein, fat and carbs don't add up to this kJ. Check the numbers on the label.</div>`:""}
     <div class="aibtns"><button class="btn primary" onclick="lblSave()">Save food</button>${r.manual?"":`<button class="btn ghost" onclick="fcPlusToggle(true)">New photo</button>`}<button class="btn ghost" onclick="lblClose()">Cancel</button></div>
@@ -7515,8 +7516,12 @@ function lblRender(){
 }
 // keep what was typed in the boxes when the card is redrawn
 function lblKeep(){const v=id=>parseFloat(document.getElementById(id)?.value);const r=lblRes;
-  r.typed=(document.getElementById("lblN")?.value||"").trim();["K:kj","P:p","F:f","C:c","S:srv"].forEach(x=>{const[i,k]=x.split(":");const n=v("lbl"+i);if(!isNaN(n))r[k]=n;});}
-function lblWhole(on){if(!lblRes)return;lblKeep();lblRes.whole=on;lblRender();}
+  r.typed=(document.getElementById("lblN")?.value||"").trim();["K:kj","P:p","F:f","C:c","S:srv"].forEach(x=>{const[i,k]=x.split(":");const n=v("lbl"+i);if(!isNaN(n))r[k]=n;else if(i==="S"&&document.getElementById("lblS"))r.srv=0;});}
+// switching converts the numbers when the serving/meal weight is known (per 100 × weight/100, and back)
+function lblWhole(on){const r=lblRes;if(!r)return;lblKeep();if(!!r.whole===on)return;
+  const w=+r.srv||0;
+  if(w>0){const m=on?w/100:100/w;r.kj=Math.round((+r.kj||0)*m);["p","f","c"].forEach(k=>r[k]=r1((+r[k]||0)*m));}
+  r.whole=on;lblRender();}
 function lblClose(){lblRes=null;lblImg="";document.getElementById("lblBox").innerHTML="";}
 function lblSave(){
   if(!lblRes)return;
@@ -7525,8 +7530,10 @@ function lblSave(){
   const kJin=num("lblK"), p=num("lblP")||0, f=num("lblF")||0, c=num("lblC")||0, srv=num("lblS");
   if(!name){toast("Give it a name");document.getElementById("lblN").focus();return;}
   if(kJin===null){toast(lblRes.whole?"Enter the kJ for the meal":"Enter the kJ per 100");return;}
-  const food={n:name,c:"My foods",k:toKcal(kJin),p:r1(p),f:r1(f)};
-  if(lblRes.whole)food.each=true;
+  const W=lblRes.whole, m=W&&srv>0?100/srv:1;
+  const food={n:name,c:"My foods",k:toKcal(kJin*m),p:r1(p*m),f:r1(f*m)};
+  if(W&&srv>0){food.u=[r1(srv),lblRes.word||"serving"];if(lblRes.ml)food.ml=true;}
+  else if(W)food.each=true;
   else{if(srv>0)food.u=[r1(srv),lblRes.word||"serving"];
     if(lblRes.ml)food.ml=true;}
   const i=myFoods.findIndex(x=>x.n.toLowerCase()===name.toLowerCase());
@@ -7797,7 +7804,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v137"]};
+ data:["Save & Settings","Backup your data · v138"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
