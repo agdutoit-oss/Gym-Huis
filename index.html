@@ -1265,6 +1265,21 @@
     <div id="eqPage"></div>
   </div>
 
+  <!-- WEIGH IN (v143: moved from Food to the Gym tab) -->
+  <div class="view" id="v-weigh">
+    <div class="fdbar" id="gyBar-weigh"><button class="eqback" onclick="gyBack('weigh')">‹ Back</button><div class="fdttl">Weigh in</div></div>
+    <div id="fdWeigh">
+      <div class="setcard tgtcard">
+      <div class="tgtweigh">
+        <input type="text" inputmode="decimal" id="tgWeight" class="calinput" placeholder="Today's weight (kg)">
+        <button class="btn primary" onclick="tgtLogWeight()">Log weight</button>
+      </div>
+      <div class="tgtlast" id="tgtLast"></div>
+      </div>
+      <div id="fdWChart"></div>
+      <div id="fdWList"></div>
+  </div>
+
   <!-- PROGRESS (v95): 360º view, photo shoot, weight and measurements. Photos stay on this phone (IndexedDB) -->
   <div class="view" id="v-prog">
     <div class="fdbar" id="gyBar-prog"><button class="eqback" onclick="gyBack('prog')">‹ Back</button><div class="fdttl" id="gyTtl-prog">Progress</div></div>
@@ -1377,16 +1392,6 @@
       <div id="mfList"></div>
     </div>
 
-    <div id="fdWeigh" class="fdpanel" style="display:none">
-      <div class="setcard tgtcard">
-      <div class="tgtweigh">
-        <input type="text" inputmode="decimal" id="tgWeight" class="calinput" placeholder="Today's weight (kg)">
-        <button class="btn primary" onclick="tgtLogWeight()">Log weight</button>
-      </div>
-      <div class="tgtlast" id="tgtLast"></div>
-      </div>
-      <div id="fdWChart"></div>
-      <div id="fdWList"></div>
     </div>
 
 
@@ -5720,11 +5725,11 @@ function saveTgt(){
 function tgtLogWeight(){
   const src=document.getElementById("tgWeight"), w=document.getElementById("weightInput");
   if(!src||!w)return; const keep=selKey;
-  w.value=src.value; logWeight();
+  selKey=todayKey(); w.value=src.value; logWeight(); selKey=keep;
   if(w.value)return;            // not logged (logWeight keeps the value on a bad number)
-  src.value=""; selKey=keep;
+  src.value="";
   const e=tgtEntry(todayKey()); if(e&&e.src!=="learned")tgtUpdate(true);   // still estimating: use the new weight now
-  renderCal();
+  renderCal(); fdRenderWeigh();
 }
 function tgtLastHtml(){
   const ws=[...weightLog].sort((a,b)=>new Date(a.date)-new Date(b.date)), n=ws.length;
@@ -7846,11 +7851,11 @@ function loadFood(){try{
 }
 
 /* ---------------- NAV ---------------- */
-const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
+const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
- history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v142"]};
+ history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
+ data:["Save & Settings","Backup your data · v143"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -7889,24 +7894,19 @@ function fdSync(){
   show("calToday",p!=="reports"); show("calHistoryView",p==="reports");
   show("fdTop",p==="home"||p==="log"); show("fdHome",p==="home");
   show("fdScan",p==="scan"); show("fdMeals",p==="meals"&&!mb); show("fcalcBox",p==="log"||(p==="meals"&&!!mb));
-  show("fdLogRest",p==="log"); show("fdMine",p==="mine"); show("fdWeigh",p==="weigh"); show("fdTarget",p==="target");
+  show("fdLogRest",p==="log"); show("fdMine",p==="mine"); show("fdTarget",p==="target");
   if(p==="home")fdRenderHome();
   if(p==="meals"&&!mb)fdRenderMeals();
-  if(p==="weigh")fdRenderWeigh();
 }
 function fdRenderHome(){
   const el=document.getElementById("fdHome"); if(!el)return;
   const n=(calLog[selKey]?.eat||[]).length, isT=selKey===todayKey();
   const meals=myFoods.filter(f=>f.meal).length, foods=myFoods.length-meals;
-  const ws=[...weightLog].sort((a,b)=>new Date(a.date)-new Date(b.date)), lw=ws[ws.length-1];
-  let wsub="Not weighed in yet";
-  if(lw){const d=Math.round((dateOf(todayKey())-dateOf(keyOf(new Date(lw.date))))/864e5);wsub=`Last ${lw.kg} kg · ${d<=0?"today":d===1?"yesterday":d+" days ago"}`;}
   const tile=(cls,ic,b,sub,on)=>`<button class="fdtile ${cls}" onclick="${on}"><i>${ic}</i>${cls?"<div>":""}<b>${b}</b><span>${sub}</span>${cls?"</div>":""}</button>`;
   el.innerHTML=
     tile("hero","🍽",isT?"Log food":`Log food · ${dayLabel(selKey)}`,n?`${n} item${n>1?"s":""} · ${kj(calEaten(selKey))} kJ eaten`:"Nothing logged yet","fdOpen('log');setTimeout(()=>document.getElementById('fcFood')?.focus(),60)")
    +tile("","📷","Scan a label","Packet photo for the name, label for the numbers","fdOpen('scan')")
    +tile("","⭐","My foods",foods||meals?[foods?`${foods} food${foods>1?"s":""}`:"",meals?`${meals} meal${meals>1?"s":""}`:""].filter(Boolean).join(" · "):"Your foods, meals & dishes","fdOpen('mine')")
-   +tile("","⚖️","Weigh in",wsub,"fdOpen('weigh')")
    +tile("","🎯","Target & goal",`${kj(calTargetFor(todayKey()))} kJ a day`,"fdOpen('target')")
    +tile("","📊","Reports","Day, week, month, PDF for your dietician","fdOpen('reports')");
 }
@@ -7942,6 +7942,7 @@ function fdWDate(k,long){const d=dateOf(k);return (long?FD_D[d.getDay()]+" ":"")
 function fdWSetRange(n){fdWRange=n;fdWSel=null;fdRenderWeigh();}
 function fdRenderWeigh(){
   const ch=document.getElementById("fdWChart"), li=document.getElementById("fdWList"); if(!ch||!li)return;
+  const tl=document.getElementById("tgtLast"); if(tl)tl.innerHTML=tgtLastHtml();
   const day=wtDaily(), keys=Object.keys(day).sort(), td=todayKey();
   if(!keys.length){ch.innerHTML="";li.innerHTML="";fdWPts=[];return;}
   const tr=wtTrend();
@@ -8019,7 +8020,7 @@ function fdWPick(k){
   const c=document.getElementById("fdWChart"); if(c)window.scrollTo({top:Math.max(0,c.getBoundingClientRect().top+window.scrollY-80),behavior:"smooth"});
 }
 function switchView(v){
-  ["gym","plan","train","lib","prog","timer","history","data","equip"].forEach(x=>{
+  ["gym","plan","train","lib","prog","timer","history","data","equip","weigh"].forEach(x=>{
     const view=document.getElementById("v-"+x);
     if(view)view.classList.toggle("on",x===v);
     const btn=document.getElementById("nav-"+x);
@@ -8036,6 +8037,7 @@ function switchView(v){
   if(v==="prog"){if(pgSub==="home"||!pgDay)pgSub=pgSub||"home";renderProg();}
   if(v==="lib")renderLib();
   if(v==="equip")renderEquip();
+  if(v==="weigh")fdRenderWeigh();
   window.scrollTo({top:0,behavior:"smooth"});
   if(v==="train"){renderTrain();}
   if(v==="data"){initMwUI();initAiUI();}
@@ -8059,8 +8061,13 @@ function gyBack(v){
   if(v==="lib"&&!libIsHome()){libAll=false;clearLibAll();return;}
   if(v==="equip"&&eqCur){eqCur=null;renderEquip();return;}
   if(v==="prog"&&pgSub!=="home"){pgSub=pgSub==="shoot"||(pgSub==="compare"&&pgCmpFrom==="day")?"day":"home";renderProg();window.scrollTo(0,0);return;}
+  if(v==="weigh"&&gyWeighFrom==="prog"){switchView("prog");return;}
   switchView("gym");
 }
+let gyWeighFrom="gym";
+function gyWeigh(from){gyWeighFrom=from||"gym";switchView("weigh");}
+function gyWeighSub(){const ws=[...weightLog].filter(w=>+w.kg>0).sort((a,b)=>new Date(a.date)-new Date(b.date)), lw=ws[ws.length-1];
+  if(!lw)return "Not weighed in yet";const d=Math.round((dateOf(todayKey())-dateOf(keyOf(new Date(lw.date))))/864e5);return `Last ${lw.kg} kg · ${d<=0?"today":d===1?"yesterday":d+" days ago"}`;}
 function libIsHome(){return !libAll&&!libQuery&&activeFilterCount()===0;}
 function gySync(){
   const set=(v,show,t)=>{const b=document.getElementById("gyBar-"+v);if(b)b.style.display=show?"":"none";const e=document.getElementById("gyTtl-"+v);if(e)e.textContent=t;};
@@ -8131,6 +8138,7 @@ function renderGym(){
   const nEq=EQUIP.filter(q=>q[0]!=="floor").length;
   el.innerHTML=card+`<div class="fdtiles">
     ${tile("🏋️","Train","Your week: pick a day and start","gyOpen('train')")}
+    ${tile("⚖️","Weigh in",gyWeighSub(),"gyWeigh('gym')")}
     ${tile("📅","Plan","Your plans, change a day, one-off workout","gyOpen('plan')")}
     ${tile("📚","Library",`All ${LIB.length} exercises by muscle`,"gyOpen('lib')")}
     ${tile(`<span class="gyeqic">${eqTileFace()}</span>`,"Equipment",`${nEq} pieces of kit · what each one trains`,"eqOpen()")}
@@ -8723,7 +8731,7 @@ function pgRenderDay(){
     +`<div class="fdhead">Weight</div><div class="setcard" style="margin-bottom:10px">
       ${w?`<div class="pgbig">${w.kg}<small> kg</small></div>`:""}
       <div class="tgtweigh"><input type="text" inputmode="decimal" id="pgW" class="calinput" placeholder="${w?"Change it (kg)":d===todayKey()?"Today's weight (kg)":"Weight on this day (kg)"}"><button class="btn primary" onclick="pgLogWeight()">${w?"Update":"Log weight"}</button></div>
-      <button class="gylink" style="text-align:left;padding:0" onclick="switchView('timer');fdOpen('weigh')">See your weight trend ›</button></div>`
+      <button class="gylink" style="text-align:left;padding:0" onclick="gyWeigh('prog')">See your weight trend ›</button></div>`
     +`<div class="fdhead">Measurements (cm)</div><div class="setcard">${pgMeasForm(d,prev)}</div>`
     +((n||pgMeasOn(d))?`<button class="pgdel" onclick="pgDelDayTap(this)">Delete this check-in</button>`:"");
   pg360Key="";pg360Build();
