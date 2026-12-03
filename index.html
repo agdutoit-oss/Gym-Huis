@@ -7491,21 +7491,23 @@ async function lblRead(b64){
 }
 function lblRender(){
   const r=lblRes, box=document.getElementById("lblBox"); if(!r||!box)return;
-  const u=r.ml?"ml":"g", nm=r.typed||r.name;
+  const u=r.ml?"ml":"g", nm=r.typed||r.name, W=!!r.whole, per=W?"":` per 100 ${u}`;
   const m=4*r.p+4*r.c+9*r.f, kc=r.kj/KJ, off=kc>40&&Math.abs(m-kc)>0.2*kc;
   box.innerHTML=`<div class="aibox">
     <div style="display:flex;gap:10px;align-items:center">${lblImg?`<img class="lblimg" src="${lblImg}" alt="">`:""}
-      <div style="font-weight:700">${r.manual?"Copy the per 100 g numbers from the label":"Check these against the label, then save"}</div></div>
+      <div style="font-weight:700">${W?"Copy the numbers for the whole meal":r.manual?"Copy the per 100 g numbers from the label":"Check these against the label, then save"}</div></div>
+    <div class="fcwt" style="margin:8px 0 0"><span>Numbers are</span><button class="${W?"":"on"}" onclick="lblWhole(false)">Per 100 ${u}</button><button class="${W?"on":""}" onclick="lblWhole(true)">Whole meal</button></div>
     <div class="fcrow" style="margin-top:8px"><input type="text" id="lblN" class="calinput" placeholder="Name" value="${escH(nm)}"></div>
     ${r.typed&&r.name&&r.name.toLowerCase()!==r.typed.toLowerCase()?`<div class="lblnote">Pack says: ${escH(r.name)}</div>`:""}
     <div class="lblgrid">
-      <label>kJ per 100 ${u}<input type="text" inputmode="decimal" id="lblK" class="calinput" value="${r.kj}"></label>
-      <label>Protein g per 100 ${u}<input type="text" inputmode="decimal" id="lblP" class="calinput" value="${r.p}"></label>
-      <label>Fat g per 100 ${u}<input type="text" inputmode="decimal" id="lblF" class="calinput" value="${r.f}"></label>
-      <label>Carbs g per 100 ${u}<input type="text" inputmode="decimal" id="lblC" class="calinput" value="${r.c}"></label>
-      <label>One ${escH(r.word)} (${u})<input type="text" inputmode="decimal" id="lblS" class="calinput" placeholder="none" value="${r.srv||""}"></label>
-      <label>Measured in<select id="lblU" class="calinput" onchange="lblRes.ml=this.value==='ml';lblKeep();lblRender()"><option value="g"${r.ml?"":" selected"}>grams (food)</option><option value="ml"${r.ml?" selected":""}>ml (drink)</option></select></label>
+      <label>kJ${per}<input type="text" inputmode="decimal" id="lblK" class="calinput" value="${r.kj}"></label>
+      <label>Protein g${per}<input type="text" inputmode="decimal" id="lblP" class="calinput" value="${r.p}"></label>
+      <label>Fat g${per}<input type="text" inputmode="decimal" id="lblF" class="calinput" value="${r.f}"></label>
+      <label>Carbs g${per}<input type="text" inputmode="decimal" id="lblC" class="calinput" value="${r.c}"></label>
+      ${W?"":`<label>One ${escH(r.word)} (${u})<input type="text" inputmode="decimal" id="lblS" class="calinput" placeholder="none" value="${r.srv||""}"></label>
+      <label>Measured in<select id="lblU" class="calinput" onchange="lblRes.ml=this.value==='ml';lblKeep();lblRender()"><option value="g"${r.ml?"":" selected"}>grams (food)</option><option value="ml"${r.ml?" selected":""}>ml (drink)</option></select></label>`}
     </div>
+    ${W?`<div class="lblnote">Saved as 1 meal, so you can log it as 1 (or ½, 2…) without knowing its weight.</div>`:""}
     ${r.note?`<div class="lblnote">ℹ ${escH(r.note)}</div>`:""}
     ${off?`<div class="aiconf rough">⚠ Protein, fat and carbs don't add up to this kJ. Check the numbers on the label.</div>`:""}
     <div class="aibtns"><button class="btn primary" onclick="lblSave()">Save food</button>${r.manual?"":`<button class="btn ghost" onclick="fcPlusToggle(true)">New photo</button>`}<button class="btn ghost" onclick="lblClose()">Cancel</button></div>
@@ -7514,17 +7516,19 @@ function lblRender(){
 // keep what was typed in the boxes when the card is redrawn
 function lblKeep(){const v=id=>parseFloat(document.getElementById(id)?.value);const r=lblRes;
   r.typed=(document.getElementById("lblN")?.value||"").trim();["K:kj","P:p","F:f","C:c","S:srv"].forEach(x=>{const[i,k]=x.split(":");const n=v("lbl"+i);if(!isNaN(n))r[k]=n;});}
+function lblWhole(on){if(!lblRes)return;lblKeep();lblRes.whole=on;lblRender();}
 function lblClose(){lblRes=null;lblImg="";document.getElementById("lblBox").innerHTML="";}
 function lblSave(){
   if(!lblRes)return;
   const name=(document.getElementById("lblN").value||"").trim();
-  const num=id=>{const v=parseFloat(document.getElementById(id).value);return isNaN(v)||v<0?null:v;};
+  const num=id=>{const v=parseFloat(document.getElementById(id)?.value);return isNaN(v)||v<0?null:v;};
   const kJin=num("lblK"), p=num("lblP")||0, f=num("lblF")||0, c=num("lblC")||0, srv=num("lblS");
   if(!name){toast("Give it a name");document.getElementById("lblN").focus();return;}
-  if(kJin===null){toast("Enter the kJ per 100");return;}
+  if(kJin===null){toast(lblRes.whole?"Enter the kJ for the meal":"Enter the kJ per 100");return;}
   const food={n:name,c:"My foods",k:toKcal(kJin),p:r1(p),f:r1(f)};
-  if(srv>0)food.u=[r1(srv),lblRes.word||"serving"];
-  if(lblRes.ml)food.ml=true;
+  if(lblRes.whole)food.each=true;
+  else{if(srv>0)food.u=[r1(srv),lblRes.word||"serving"];
+    if(lblRes.ml)food.ml=true;}
   const i=myFoods.findIndex(x=>x.n.toLowerCase()===name.toLowerCase());
   if(i>=0)myFoods[i]=food; else myFoods.unshift(food);
   saveMyFoods(); lblClose();
@@ -7793,7 +7797,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v136"]};
+ data:["Save & Settings","Backup your data · v137"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
