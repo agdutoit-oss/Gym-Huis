@@ -6619,8 +6619,6 @@ function fcRender(){
     opts=ns.map(n=>[Math.round(n*u[0]*10)/10,`${fcFrac(n)} ${n>1?fcPlural(u[1]):u[1]}${!fcSel.each?` · ${Math.round(n*u[0])} ${uo}`:""}`]);
   }else opts=(uo==="ml"?[125,250,330,350,500,750]:[100,150,200,250,300,400]).map(n=>[n,`${n} ${uo}`]);
   if(fcPkOn()&&fcSel.pk){const pv=Math.round(fcAsWeighed(fcSel,fcSel.pk,fcWt));opts=[[pv,`whole packet · ${pv} g`],[Math.round(pv/2),`½ packet · ${Math.round(pv/2)} g`],...opts.filter(([v])=>Math.abs(v-pv)>1&&Math.abs(v-pv/2)>1)];}
-  if(fcSel.pw>0&&!fcSel.each&&!fcPkOn()){const pv=Math.round(fcSel.pw),hv=Math.round(pv/2),w=fcSel.pwn||"pack";
-    opts=[...opts.filter(([v])=>v<hv-1),[hv,`½ ${w} · ${hv} ${uo}`],[pv,`whole ${w} · ${pv} ${uo}`]];}
   const last=!fcSel.each&&fcLastAmount(fcSel.n);
   if(last&&!opts.some(([v])=>Math.abs(v-last)<=Math.max(2,v*0.02)))opts=[[last,`last time ${last} ${uo}`],...opts];
   const canWeigh=!mb&&fcSel.meal&&fcSel.each&&fcSel.parts?.length;   // v129: a whole-dish meal can switch to grams
@@ -7511,7 +7509,6 @@ function lblRender(){
       <label>Carbs g${per}<input type="text" inputmode="decimal" id="lblC" class="calinput" value="${r.c}"${W?` oninput="lblRes.derived=false"`:""}></label>
       ${W?"":`
       <label>One ${escH(r.word)} (${u})<input type="text" inputmode="decimal" id="lblS" class="calinput" placeholder="none" value="${r.srv||""}"></label>
-      <label>Whole ${r.manual?"meal or pack":"pack"} (${u})<input type="text" inputmode="decimal" id="lblW" class="calinput" placeholder="optional" value="${r.wm||""}"></label>
       <label>Measured in<select id="lblU" class="calinput" onchange="lblRes.ml=this.value==='ml';lblKeep();lblRender()"><option value="g"${r.ml?"":" selected"}>grams (food)</option><option value="ml"${r.ml?" selected":""}>ml (drink)</option></select></label>`}
     </div>
     ${W?`<div class="lblnote" id="lblWN">${lblWNote()}</div>`:""}
@@ -7544,7 +7541,7 @@ function lblWM(v){const r=lblRes;if(!r)return;const w=parseFloat(v);r.wm=isNaN(w
   const n=document.getElementById("lblWN");if(n)n.innerHTML=lblWNote();}
 function lblWNote(){const r=lblRes,u=r.ml?"ml":"g";
   if(r.wm>0&&r.derived&&r.base)return `Worked out from the per 100 ${u} numbers for the whole ${r.wm} ${u}.`;
-  if(r.wm>0)return `Saved per 100 ${u}. When you log it you get ½ and whole ${r.manual?"meal":"pack"} buttons, or type the grams you ate.`;
+  if(r.wm>0)return `Saved per 100 ${u}, so you log it by the grams you ate.`;
   return `Type the numbers for the whole ${r.manual?"meal":"pack"}. It's saved as 1, so you can log it as 1 (or ½, 2…) without knowing its weight.`;}
 function lblClose(){lblRes=null;lblImg="";document.getElementById("lblBox").innerHTML="";}
 function lblSave(){
@@ -7829,7 +7826,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v140"]};
+ data:["Save & Settings","Backup your data · v141"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
