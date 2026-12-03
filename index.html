@@ -7374,9 +7374,10 @@ const LBL_TOOL={
     carbs_per_100:{type:"number",description:"Total carbohydrate (glycaemic carbohydrate on SA labels)"},
     serving_size:{type:"number",description:"One serving in g or ml as printed, e.g. 30. 0 if the label gives none."},
     serving_word:{type:"string",description:"What one serving is called on the pack, e.g. 'slice', 'biscuit', 'portion', 'can'. 'serving' if not said."},
+    pack_size:{type:"number",description:"Net weight or volume of the whole pack in g or ml if printed anywhere in the photo (e.g. 1 kg = 1000). 0 if not visible."},
     note:{type:"string",description:"One short line on anything unclear or worked out (e.g. 'Only per-serving column visible; per 100 g worked out from the 30 g serving'). Empty if it was all clear."},
     readable:{type:"boolean",description:"false if no nutrition table can be read in the photo"}
-  },required:["name","liquid","kj_per_100","protein_per_100","fat_per_100","carbs_per_100","serving_size","serving_word","note","readable"],additionalProperties:false}
+  },required:["name","liquid","kj_per_100","protein_per_100","fat_per_100","carbs_per_100","serving_size","serving_word","pack_size","note","readable"],additionalProperties:false}
 };
 function fcPlusToggle(show){
   const m=document.getElementById("fcPlusMenu"), b=document.getElementById("fcPlusBtn"); if(!m)return;
@@ -7487,7 +7488,7 @@ async function lblRead(b64){
   if(!call){const txt=(res.content||[]).filter(b=>b.type==="text").map(b=>b.text).join(" ").trim();throw new Error(txt?"Claude says: "+txt.slice(0,300):"Claude didn't return any numbers. Try another photo.");}
   const x=typeof call.input==="string"?JSON.parse(call.input):call.input, n=v=>Math.max(0,r1(+v||0));
   return {name:String(x.name||"").slice(0,80), typed, ml:!!x.liquid, kj:Math.round(+x.kj_per_100||0), p:n(x.protein_per_100), f:n(x.fat_per_100), c:n(x.carbs_per_100),
-    srv:Math.max(0,r1(+x.serving_size||0)), word:String(x.serving_word||"serving").toLowerCase().trim().slice(0,20)||"serving", note:String(x.note||"").slice(0,200), readable:x.readable!==false};
+    srv:Math.max(0,r1(+x.serving_size||0)), word:String(x.serving_word||"serving").toLowerCase().trim().slice(0,20)||"serving", wm:Math.max(0,Math.round(+x.pack_size||0)), note:String(x.note||"").slice(0,200), readable:x.readable!==false};
 }
 function lblRender(){
   const r=lblRes, box=document.getElementById("lblBox"); if(!r||!box)return;
@@ -7495,44 +7496,64 @@ function lblRender(){
   const m=4*r.p+4*r.c+9*r.f, kc=r.kj/KJ, off=kc>40&&Math.abs(m-kc)>0.2*kc;
   box.innerHTML=`<div class="aibox">
     <div style="display:flex;gap:10px;align-items:center">${lblImg?`<img class="lblimg" src="${lblImg}" alt="">`:""}
-      <div style="font-weight:700">${W?"Copy the numbers for the whole meal":r.manual?"Copy the per 100 g numbers from the label":"Check these against the label, then save"}</div></div>
+      <div style="font-weight:700">${W?`Numbers for the whole ${r.manual?"meal":"pack"}`:r.manual?"Copy the per 100 g numbers from the label":"Check these against the label, then save"}</div></div>
     <div class="fcwt" style="margin:8px 0 0"><span>Numbers are</span><button class="${W?"":"on"}" onclick="lblWhole(false)">Per 100 ${u}</button><button class="${W?"on":""}" onclick="lblWhole(true)">Whole meal</button></div>
     <div class="fcrow" style="margin-top:8px"><input type="text" id="lblN" class="calinput" placeholder="Name" value="${escH(nm)}"></div>
     ${r.typed&&r.name&&r.name.toLowerCase()!==r.typed.toLowerCase()?`<div class="lblnote">Pack says: ${escH(r.name)}</div>`:""}
     <div class="lblgrid">
-      <label>kJ${per}<input type="text" inputmode="decimal" id="lblK" class="calinput" value="${r.kj}"></label>
-      <label>Protein g${per}<input type="text" inputmode="decimal" id="lblP" class="calinput" value="${r.p}"></label>
-      <label>Fat g${per}<input type="text" inputmode="decimal" id="lblF" class="calinput" value="${r.f}"></label>
-      <label>Carbs g${per}<input type="text" inputmode="decimal" id="lblC" class="calinput" value="${r.c}"></label>
-      <label>${W?`Weighs (${u}) · optional`:`One ${escH(r.word)} (${u})`}<input type="text" inputmode="decimal" id="lblS" class="calinput" placeholder="${W?"don't know":"none"}" value="${r.srv||""}"></label>
+      ${W?`<label style="grid-column:1/-1">The whole ${r.manual?"meal":"pack"} weighs (${u}) · type or change it, the numbers follow<input type="text" inputmode="decimal" id="lblW" class="calinput" placeholder="don't know? leave empty and type the numbers below" value="${r.wm||""}" oninput="lblWM(this.value)"></label>`:""}
+      <label>kJ${per}<input type="text" inputmode="decimal" id="lblK" class="calinput" value="${r.kj}"${W?` oninput="lblRes.derived=false"`:""}></label>
+      <label>Protein g${per}<input type="text" inputmode="decimal" id="lblP" class="calinput" value="${r.p}"${W?` oninput="lblRes.derived=false"`:""}></label>
+      <label>Fat g${per}<input type="text" inputmode="decimal" id="lblF" class="calinput" value="${r.f}"${W?` oninput="lblRes.derived=false"`:""}></label>
+      <label>Carbs g${per}<input type="text" inputmode="decimal" id="lblC" class="calinput" value="${r.c}"${W?` oninput="lblRes.derived=false"`:""}></label>
       ${W?"":`
+      <label>One ${escH(r.word)} (${u})<input type="text" inputmode="decimal" id="lblS" class="calinput" placeholder="none" value="${r.srv||""}"></label>
       <label>Measured in<select id="lblU" class="calinput" onchange="lblRes.ml=this.value==='ml';lblKeep();lblRender()"><option value="g"${r.ml?"":" selected"}>grams (food)</option><option value="ml"${r.ml?" selected":""}>ml (drink)</option></select></label>`}
     </div>
-    ${W?`<div class="lblnote">${r.srv>0?`Numbers for one ${r.srv} ${u} ${escH(r.word)}. Switch back to see them per 100 ${u}.`:"Saved as 1 meal, so you can log it as 1 (or ½, 2…) without knowing its weight."}</div>`:""}
+    ${W?`<div class="lblnote" id="lblWN">${lblWNote()}</div>`:""}
     ${r.note?`<div class="lblnote">ℹ ${escH(r.note)}</div>`:""}
     ${off?`<div class="aiconf rough">⚠ Protein, fat and carbs don't add up to this kJ. Check the numbers on the label.</div>`:""}
     <div class="aibtns"><button class="btn primary" onclick="lblSave()">Save food</button>${r.manual?"":`<button class="btn ghost" onclick="fcPlusToggle(true)">New photo</button>`}<button class="btn ghost" onclick="lblClose()">Cancel</button></div>
   </div>`;
 }
-// keep what was typed in the boxes when the card is redrawn
-function lblKeep(){const v=id=>parseFloat(document.getElementById(id)?.value);const r=lblRes;
-  r.typed=(document.getElementById("lblN")?.value||"").trim();["K:kj","P:p","F:f","C:c","S:srv"].forEach(x=>{const[i,k]=x.split(":");const n=v("lbl"+i);if(!isNaN(n))r[k]=n;else if(i==="S"&&document.getElementById("lblS"))r.srv=0;});}
-// switching converts the numbers when the serving/meal weight is known (per 100 × weight/100, and back)
+// keep what was typed in the boxes when the card is redrawn (an emptied box stays empty)
+function lblKeep(){const r=lblRes;
+  r.typed=(document.getElementById("lblN")?.value||"").trim();
+  ["K:kj","P:p","F:f","C:c","S:srv","W:wm"].forEach(x=>{const[i,k]=x.split(":");const el=document.getElementById("lbl"+i);if(!el)return;const n=parseFloat(el.value);r[k]=isNaN(n)?(k==="srv"||k==="wm"?0:""):n;});}
+const LBL_NUT=["kj","p","f","c"];
+function lblHas(o){return LBL_NUT.some(k=>o[k]!==""&&o[k]!=null&&+o[k]>0);}
+function lblScale(o,m){const x={};LBL_NUT.forEach(k=>x[k]=o[k]===""||o[k]==null?"":k==="kj"?Math.round(+o[k]*m):r1(+o[k]*m));return x;}
+// Whole meal: the numbers are for the whole meal/pack. With its weight they're worked out from the per 100 numbers, and follow the weight as it's typed.
 function lblWhole(on){const r=lblRes;if(!r)return;lblKeep();if(!!r.whole===on)return;
-  const w=+r.srv||0;
-  if(w>0){const m=on?w/100:100/w;r.kj=Math.round((+r.kj||0)*m);["p","f","c"].forEach(k=>r[k]=r1((+r[k]||0)*m));}
+  const w=+r.wm||0;
+  if(on){const cur={};LBL_NUT.forEach(k=>cur[k]=r[k]);
+    if(lblHas(cur))r.base=cur;
+    Object.assign(r,w>0&&r.base?lblScale(r.base,w/100):{kj:"",p:"",f:"",c:""});
+    r.derived=true;}
+  else{const cur={};LBL_NUT.forEach(k=>cur[k]=r[k]);
+    if(w>0&&lblHas(cur)&&!r.derived)r.base=lblScale(cur,100/w);
+    Object.assign(r,r.base||{kj:"",p:"",f:"",c:""});}
   r.whole=on;lblRender();}
+function lblWM(v){const r=lblRes;if(!r)return;const w=parseFloat(v);r.wm=isNaN(w)?0:w;
+  if(r.derived&&r.base){const x=w>0?lblScale(r.base,w/100):{kj:"",p:"",f:"",c:""};
+    LBL_NUT.forEach(k=>{r[k]=x[k];const el=document.getElementById("lbl"+{kj:"K",p:"P",f:"F",c:"C"}[k]);if(el)el.value=x[k];});}
+  const n=document.getElementById("lblWN");if(n)n.innerHTML=lblWNote();}
+function lblWNote(){const r=lblRes,u=r.ml?"ml":"g";
+  if(r.wm>0&&r.derived&&r.base)return `Worked out from the per 100 ${u} numbers for the whole ${r.wm} ${u}.`;
+  if(r.wm>0)return `Saved per 100 ${u} with a ${r.wm} ${u} ${r.manual?"meal":"pack"}, so you can log it whole or by grams.`;
+  return `Type the numbers for the whole ${r.manual?"meal":"pack"}. It's saved as 1, so you can log it as 1 (or ½, 2…) without knowing its weight.`;}
 function lblClose(){lblRes=null;lblImg="";document.getElementById("lblBox").innerHTML="";}
 function lblSave(){
   if(!lblRes)return;
   const name=(document.getElementById("lblN").value||"").trim();
   const num=id=>{const v=parseFloat(document.getElementById(id)?.value);return isNaN(v)||v<0?null:v;};
-  const kJin=num("lblK"), p=num("lblP")||0, f=num("lblF")||0, c=num("lblC")||0, srv=num("lblS");
+  lblKeep();
+  const kJin=num("lblK"), p=num("lblP")||0, f=num("lblF")||0, c=num("lblC")||0, srv=lblRes.srv, wm=lblRes.wm;
   if(!name){toast("Give it a name");document.getElementById("lblN").focus();return;}
   if(kJin===null){toast(lblRes.whole?"Enter the kJ for the meal":"Enter the kJ per 100");return;}
-  const W=lblRes.whole, m=W&&srv>0?100/srv:1;
+  const W=lblRes.whole, m=W&&wm>0?100/wm:1;
   const food={n:name,c:"My foods",k:toKcal(kJin*m),p:r1(p*m),f:r1(f*m)};
-  if(W&&srv>0){food.u=[r1(srv),lblRes.word||"serving"];if(lblRes.ml)food.ml=true;}
+  if(W&&wm>0){food.u=[r1(wm),lblRes.manual?"meal":"pack"];if(lblRes.ml)food.ml=true;}
   else if(W)food.each=true;
   else{if(srv>0)food.u=[r1(srv),lblRes.word||"serving"];
     if(lblRes.ml)food.ml=true;}
@@ -7804,7 +7825,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v138"]};
+ data:["Save & Settings","Backup your data · v139"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
