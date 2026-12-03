@@ -6306,7 +6306,7 @@ const DRINK_SIZES={
  "Mixed drinks":{u:[225,"drink"],s:[[225,"1 drink"],[450,"2 drinks"],[675,"3 drinks"]]},
  "Wine":{u:[150,"glass"],s:[[150,"glass 150 ml"],[250,"large glass 250 ml"],[750,"bottle 750 ml"]]},
 };
-function fcUnitOf(f){if(f.each)return [1,"serving"];if(f.c==="My foods"){const p=fcPortion(f);if(p)return [p.w,p.word];}return f.u||DRINK_SIZES[f.c]?.u||FOOD_UNITS[f.n]||null;}
+function fcUnitOf(f){if(f.each)return [1,f.ew||"serving"];if(f.c==="My foods"){const p=fcPortion(f);if(p)return [p.w,p.word];}return f.u||DRINK_SIZES[f.c]?.u||FOOD_UNITS[f.n]||null;}
 // What one portion of a saved food is called, from its name: "(4 of 8 slices)" -> slice
 const FC_UNIT_WORDS="slices?|pieces?|pcs|wings?|nuggets?|strips?|drumsticks?|thighs?|ribs?|chops?|sausages?|patt(?:y|ies)|burgers?|sandwich(?:es)?|wraps?|rolls?|eggs?|rashers?|cookies?|biscuits?|muffins?|tacos?|scoops?|bowls?|plates?|portions?|servings?|bars?|fillets?|skewers?|sosaties?|pies?|samoosas?|meatballs?|cubes?|squares?|wedges?|tots?|cups?|glass(?:es)?|cans?|bottles?";
 function fcSingular(w){w=w.toLowerCase();if(w==="pcs")return "piece";if(w==="patties")return "patty";if(/(ch|sh|ss)es$/.test(w))return w.slice(0,-2);if(w.endsWith("ies")&&w!=="pies"&&w!=="cookies"&&w!=="sosaties")return w.slice(0,-3)+"y";if(w.endsWith("s")&&!w.endsWith("ss"))return w.slice(0,-1);return w;}
@@ -6338,7 +6338,8 @@ Object.assign(FOOD_BOOST,{"Coca-Cola Original":6,"Castle Lager":5,"Castle Lite":
 /* ---- Food calculator: pick a food, enter grams, it works out kcal + macros ---- */
 const MYFOOD_KEY="hgt_myfoods_v1";
 let myFoods=[];   // [{n,c:"My foods",p,f,k}] per 100 g
-function loadMyFoods(){try{const m=localStorage.getItem(MYFOOD_KEY);if(m)myFoods=(JSON.parse(m)||[]).map(fcWeighable).map(f=>{if(!f.each&&f.ml==null&&isDrinkName(f.n))f.ml=true;return f;});}catch(e){}}
+function loadMyFoods(){try{const m=localStorage.getItem(MYFOOD_KEY);if(m)myFoods=(JSON.parse(m)||[]).map(fcWeighable).map(f=>{if(!f.each&&f.ml==null&&isDrinkName(f.n))f.ml=true;
+    if(f.u&&/^(pack|meal)$/.test(f.u[1])&&!f.pw){f.pw=f.u[0];f.pwn=f.u[1];delete f.u;}return f;});}catch(e){}}
 // The weight or volume written in a name, e.g. "Risotto (300g)" or "Milk (1 cup, 250 ml)"
 function nameAmount(n){const m=/(\d+(?:[.,]\d+)?)\s*(g|ml)\b/i.exec(n||"");return m?{v:parseFloat(m[1].replace(",",".")),ml:m[2].toLowerCase()==="ml"}:null;}
 // A per-serving food whose name gives its weight becomes per 100 g with that serving size,
@@ -6611,13 +6612,15 @@ function fcRender(){
   else if(u){
     const mine=fcSel.c==="My foods"||fcSel.each, pt=mine&&fcSel.c==="My foods"?fcPortion(fcSel):null;
     const whole=pt?.of||fcNameCount(fcSel.n)?.of;
-    const countable=!/^(portion|serving|plate|bowl)$/.test(u[1]);
+    const countable=!/^(portion|serving|plate|bowl|meal)$/.test(u[1]);
     const ns = whole>=2&&whole<=12 ? Array.from({length:whole},(_,i)=>i+1)
       : !mine ? [1,2,3,4,6]
       : countable ? [1,2,3,4,5,6,8] : [0.5,1,1.5,2,3];
     opts=ns.map(n=>[Math.round(n*u[0]*10)/10,`${fcFrac(n)} ${n>1?fcPlural(u[1]):u[1]}${!fcSel.each?` · ${Math.round(n*u[0])} ${uo}`:""}`]);
   }else opts=(uo==="ml"?[125,250,330,350,500,750]:[100,150,200,250,300,400]).map(n=>[n,`${n} ${uo}`]);
   if(fcPkOn()&&fcSel.pk){const pv=Math.round(fcAsWeighed(fcSel,fcSel.pk,fcWt));opts=[[pv,`whole packet · ${pv} g`],[Math.round(pv/2),`½ packet · ${Math.round(pv/2)} g`],...opts.filter(([v])=>Math.abs(v-pv)>1&&Math.abs(v-pv/2)>1)];}
+  if(fcSel.pw>0&&!fcSel.each&&!fcPkOn()){const pv=Math.round(fcSel.pw),hv=Math.round(pv/2),w=fcSel.pwn||"pack";
+    opts=[...opts.filter(([v])=>v<hv-1),[hv,`½ ${w} · ${hv} ${uo}`],[pv,`whole ${w} · ${pv} ${uo}`]];}
   const last=!fcSel.each&&fcLastAmount(fcSel.n);
   if(last&&!opts.some(([v])=>Math.abs(v-last)<=Math.max(2,v*0.02)))opts=[[last,`last time ${last} ${uo}`],...opts];
   const canWeigh=!mb&&fcSel.meal&&fcSel.each&&fcSel.parts?.length;   // v129: a whole-dish meal can switch to grams
@@ -7497,7 +7500,7 @@ function lblRender(){
   box.innerHTML=`<div class="aibox">
     <div style="display:flex;gap:10px;align-items:center">${lblImg?`<img class="lblimg" src="${lblImg}" alt="">`:""}
       <div style="font-weight:700">${W?`Numbers for the whole ${r.manual?"meal":"pack"}`:r.manual?"Copy the per 100 g numbers from the label":"Check these against the label, then save"}</div></div>
-    <div class="fcwt" style="margin:8px 0 0"><span>Numbers are</span><button class="${W?"":"on"}" onclick="lblWhole(false)">Per 100 ${u}</button><button class="${W?"on":""}" onclick="lblWhole(true)">Whole meal</button></div>
+    <div class="fcwt" style="margin:8px 0 0"><span>Numbers are</span><button class="${W?"":"on"}" onclick="lblWhole(false)">Per 100 ${u}</button><button class="${W?"on":""}" onclick="lblWhole(true)">Whole ${r.manual?"meal":"pack"}</button></div>
     <div class="fcrow" style="margin-top:8px"><input type="text" id="lblN" class="calinput" placeholder="Name" value="${escH(nm)}"></div>
     ${r.typed&&r.name&&r.name.toLowerCase()!==r.typed.toLowerCase()?`<div class="lblnote">Pack says: ${escH(r.name)}</div>`:""}
     <div class="lblgrid">
@@ -7508,6 +7511,7 @@ function lblRender(){
       <label>Carbs g${per}<input type="text" inputmode="decimal" id="lblC" class="calinput" value="${r.c}"${W?` oninput="lblRes.derived=false"`:""}></label>
       ${W?"":`
       <label>One ${escH(r.word)} (${u})<input type="text" inputmode="decimal" id="lblS" class="calinput" placeholder="none" value="${r.srv||""}"></label>
+      <label>Whole ${r.manual?"meal or pack":"pack"} (${u})<input type="text" inputmode="decimal" id="lblW" class="calinput" placeholder="optional" value="${r.wm||""}"></label>
       <label>Measured in<select id="lblU" class="calinput" onchange="lblRes.ml=this.value==='ml';lblKeep();lblRender()"><option value="g"${r.ml?"":" selected"}>grams (food)</option><option value="ml"${r.ml?" selected":""}>ml (drink)</option></select></label>`}
     </div>
     ${W?`<div class="lblnote" id="lblWN">${lblWNote()}</div>`:""}
@@ -7535,12 +7539,12 @@ function lblWhole(on){const r=lblRes;if(!r)return;lblKeep();if(!!r.whole===on)re
     Object.assign(r,r.base||{kj:"",p:"",f:"",c:""});}
   r.whole=on;lblRender();}
 function lblWM(v){const r=lblRes;if(!r)return;const w=parseFloat(v);r.wm=isNaN(w)?0:w;
-  if(r.derived&&r.base){const x=w>0?lblScale(r.base,w/100):{kj:"",p:"",f:"",c:""};
+  if(r.whole&&r.derived&&r.base){const x=w>0?lblScale(r.base,w/100):{kj:"",p:"",f:"",c:""};
     LBL_NUT.forEach(k=>{r[k]=x[k];const el=document.getElementById("lbl"+{kj:"K",p:"P",f:"F",c:"C"}[k]);if(el)el.value=x[k];});}
   const n=document.getElementById("lblWN");if(n)n.innerHTML=lblWNote();}
 function lblWNote(){const r=lblRes,u=r.ml?"ml":"g";
   if(r.wm>0&&r.derived&&r.base)return `Worked out from the per 100 ${u} numbers for the whole ${r.wm} ${u}.`;
-  if(r.wm>0)return `Saved per 100 ${u} with a ${r.wm} ${u} ${r.manual?"meal":"pack"}, so you can log it whole or by grams.`;
+  if(r.wm>0)return `Saved per 100 ${u}. When you log it you get ½ and whole ${r.manual?"meal":"pack"} buttons, or type the grams you ate.`;
   return `Type the numbers for the whole ${r.manual?"meal":"pack"}. It's saved as 1, so you can log it as 1 (or ½, 2…) without knowing its weight.`;}
 function lblClose(){lblRes=null;lblImg="";document.getElementById("lblBox").innerHTML="";}
 function lblSave(){
@@ -7553,9 +7557,9 @@ function lblSave(){
   if(kJin===null){toast(lblRes.whole?"Enter the kJ for the meal":"Enter the kJ per 100");return;}
   const W=lblRes.whole, m=W&&wm>0?100/wm:1;
   const food={n:name,c:"My foods",k:toKcal(kJin*m),p:r1(p*m),f:r1(f*m)};
-  if(W&&wm>0){food.u=[r1(wm),lblRes.manual?"meal":"pack"];if(lblRes.ml)food.ml=true;}
-  else if(W)food.each=true;
+  if(W&&!(wm>0)){food.each=true;food.ew=lblRes.manual?"meal":"pack";}   // a menu meal with no weight: logged as 1, ½, 2 meals
   else{if(srv>0)food.u=[r1(srv),lblRes.word||"serving"];
+    if(wm>0){food.pw=r1(wm);food.pwn=lblRes.manual&&W?"meal":"pack";}
     if(lblRes.ml)food.ml=true;}
   const i=myFoods.findIndex(x=>x.n.toLowerCase()===name.toLowerCase());
   if(i>=0)myFoods[i]=food; else myFoods.unshift(food);
@@ -7825,7 +7829,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],
- data:["Save & Settings","Backup your data · v139"]};
+ data:["Save & Settings","Backup your data · v140"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
