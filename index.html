@@ -595,6 +595,8 @@
   .aiurl{word-break:break-all;color:var(--dim)}
   .aisay{white-space:pre-wrap;color:var(--dim);margin:2px 0 4px}
   .aibtns{display:flex;gap:8px;margin-top:8px}
+  .aiamt{margin-top:4px;font-size:13px;color:var(--dim)}
+  .aiamt input.calinput{width:72px;padding:4px 6px;font-size:16px;text-align:right}
   .aiparts{font-size:12px;color:var(--dim);margin:2px 0 8px 10px;border-left:2px solid var(--line);padding-left:8px}
   .aiparts div{display:flex;justify-content:space-between;gap:8px;line-height:1.6}
   .aiparts span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -6042,11 +6044,14 @@ function aiRender(){
   if(!aiResult){box.innerHTML="";return;}
   const its=aiResult.items, tot=its.reduce((t,i)=>t+i.kcal,0);
   box.innerHTML=`<div class="aibox">
-    <div class="aihead"><span>✨ Claude's estimate</span><b>${kj(tot)} kJ</b></div>
+    <div class="aihead"><span>✨ Claude's estimate</span><b><span id="aiTot">${kj(tot)}</span> kJ</b></div>
     ${aiResult.was!=null?`<div class="aisrc">Was ${kj(aiResult.was)} kJ before your note.</div>`:""}
-    ${its.map(i=>`<div class="aiitem"><div><div class="fi-n">${escH(i.name)}</div>
-      <div class="fi-m2">${i.count>1?i.count+" × · ":""}${i.grams?i.grams+" g · ":""}${Math.round(i.protein_g)} g protein · ${Math.round(i.fat_g)} g fat · ${Math.round(i.carbs_g)} g carbs</div></div>
-      <div class="aik">${kj(i.kcal)}</div></div>${partsHtml(i.parts)}`).join("")}
+    ${its.map((i,x)=>{aiBase(i);const gr=i.base.grams>0;
+      return `<div class="aiitem"><div><div class="fi-n">${escH(i.name)}</div>
+      <div class="aiamt"><input id="aiAmt${x}" class="calinput" type="text" inputmode="decimal" value="${gr?i.grams:(i.count||1)}" oninput="aiAmt(${x})" onfocus="this.select()"> ${gr?(isDrinkName(i.name)?"ml":"g"):"×"}${gr&&i.count>1?` <span class="fi-m2">(${i.count} ×)</span>`:""}</div>
+      <div class="fi-m2" id="aiM${x}">${aiMacros(i)}</div></div>
+      <div class="aik" id="aiK${x}">${kj(i.kcal)}</div></div><div id="aiP${x}">${partsHtml(i.parts)}</div>`;}).join("")}
+    <div class="aisrc">Type how much you had and the numbers follow.</div>
     ${aiResult.working?.length?`<div class="aiwork">${aiResult.working.map(w=>`<div>${escH(w)}</div>`).join("")}</div>`:""}
     ${aiResult.source?`<div class="aisrc">${escH(aiResult.source)}</div>`:""}
     ${aiResult.fixes?.length?`<div class="aiconf adjusted">✓ Fixed a unit slip: ${aiResult.fixes.map(escH).join("; ")}.</div>`:""}
@@ -6059,6 +6064,21 @@ function aiRender(){
     <div class="aibtns"><button class="btn primary" onclick="aiAddAll()">${mb?"Add to the meal":`Add to ${dayLabel(selKey)==="Today"?"today":dayLabel(selKey)}`}</button><button class="btn ghost" onclick="aiClose()">Cancel</button></div>
     <div id="aiPush">${aiResult.rechecked?`<div class="aisrc">Checked again after your note. Still not right? Add it, then tap it in the list to type your own kJ.</div>`:""}<button class="aino" onclick="aiPushOpen()">${aiResult.rechecked?"Tell Claude again":"Don't agree? Tell Claude why"}</button></div>
   </div>`;
+}
+// Your own portion on Claude's estimate: the amount box scales kJ, protein, fat, carbs and ingredients
+function aiBase(i){if(!i.base)i.base={grams:i.grams>0?i.grams:0,count:i.count||1,kcal:i.kcal,protein_g:i.protein_g,fat_g:i.fat_g,carbs_g:i.carbs_g,parts:i.parts};}
+function aiMacros(i){return `${Math.round(i.protein_g)} g protein · ${Math.round(i.fat_g)} g fat · ${Math.round(i.carbs_g)} g carbs`;}
+function aiAmt(x){
+  const i=aiResult?.items[x], el=document.getElementById("aiAmt"+x); if(!i||!el)return;
+  const v=parseFloat(el.value.replace(",",".")); if(!(v>0))return;
+  const b=i.base, r=b.grams>0?v/b.grams:v/b.count;
+  if(b.grams>0)i.grams=Math.round(v*10)/10; else i.count=v;
+  i.kcal=b.kcal*r; i.protein_g=b.protein_g*r; i.fat_g=b.fat_g*r; i.carbs_g=b.carbs_g*r;
+  if(b.parts?.length)i.parts=b.parts.map(o=>{const n={...o};["g","k","p","f","c"].forEach(k=>{if(typeof o[k]==="number")n[k]=Math.round(o[k]*r*10)/10;});return n;});
+  document.getElementById("aiM"+x).innerHTML=aiMacros(i);
+  document.getElementById("aiK"+x).textContent=kj(i.kcal);
+  document.getElementById("aiP"+x).innerHTML=partsHtml(i.parts);
+  document.getElementById("aiTot").textContent=kj(aiResult.items.reduce((t,o)=>t+o.kcal,0));
 }
 const AI_CONF={official:"✓ The brand's own numbers",adjusted:"✓ The brand's numbers, adjusted for your changes",rough:"⚠ No official numbers found, so this is a rough estimate"};
 // The ingredients of a dish, kept for reference
@@ -7854,7 +7874,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v144"]};
+ data:["Save & Settings","Backup your data · v145"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
