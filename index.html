@@ -835,6 +835,11 @@
   .fwarn.warn b{color:var(--amber)}
   .fdhead{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;font-weight:600;margin:14px 0 8px}
   .fitem{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:7px}
+  .mfit{cursor:pointer;flex-wrap:wrap}.mfit .fi-info{flex:1 1 auto;min-width:0}.mfit.open{border-color:var(--accent)}
+  .mfchev{color:var(--dim);font-size:11px;font-weight:600}
+  .mfdet{flex:1 0 100%;margin-top:4px;font-size:13px}
+  .mfrow{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}.mfrow span{color:var(--dim);flex:0 0 auto}.mfrow b{font-weight:600;text-align:right}
+  .mfbtns{display:flex;gap:8px;margin-top:8px}.mfbtns .fdlog{flex:1;padding:10px;font-size:14px}.mfbtns .btn{flex:0 0 auto;padding:9px 14px}
   .fi-info{flex:1;min-width:0}
   .fi-n{font-size:13.5px;font-weight:700}
   .fi-m{font-size:11px;color:var(--dim)}
@@ -1390,8 +1395,8 @@
       <button class="btn primary" style="width:100%;margin-bottom:6px" onclick="mbStart()">🥪 Make a meal or dish</button>
       <div class="fdlead" style="margin-bottom:12px">Paste a recipe, take a photo of one, or add the ingredients one by one.</div>
       <div id="mfMeals"></div>
-      <div class="fdhead" id="mfFoodsHd">Foods · tap one to log it</div>
-      <div class="fdlead" style="margin-bottom:8px">To fix a food's numbers (yours or one that came with the app), tap it, then ✎ Edit this food's numbers.</div>
+      <div class="fdhead" id="mfFoodsHd">Foods · tap one to see it</div>
+      <div class="fdlead" style="margin-bottom:8px">To fix a food's numbers (yours or one that came with the app), open it, tap Log it, then ✎ Edit this food's numbers.</div>
       <div id="mfList"></div>
     </div>
 
@@ -7874,7 +7879,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v146"]};
+ data:["Save & Settings","Backup your data · v147"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -7901,7 +7906,7 @@ function fdOpen(p){
   if(lb&&slot&&lb.parentNode!==slot){if(lblRes||lblBusy)lblClose();slot.appendChild(lb);}
   if(p!=="log"&&p!=="meals")fcPlusToggle(false);
   if(p==="reports"){repAnchor=selKey;renderCalHistory();}
-  if(p==="mine"){const q=document.getElementById("fdMineQ");if(q)q.value="";}
+  if(p==="mine"){const q=document.getElementById("fdMineQ");if(q)q.value="";fdMineOpen=null;}
   renderCal();
   fdSync();
   window.scrollTo({top:0});
@@ -7941,31 +7946,54 @@ function fdRenderMeals(){
 function fdLogMeal(i){fdOpen("log");fcPickMeal(i);document.getElementById("fcalcBox")?.scrollIntoView({block:"start"});}
 function fdLogFood(i){const f=myFoods[i];if(!f)return;fdOpen("log");fcSel=null;fcNum=null;fcGramsManual=false;document.getElementById("fcGrams").value="";fcPick(f.n);
   document.getElementById("fcalcBox")?.scrollIntoView({block:"start"});}
+/* v147: tapping a food on My foods opens it to show its numbers, with a Log button; one open at a time */
+let fdMineOpen=null;
+function fdMineTog(key){fdMineOpen=fdMineOpen===key?null:key;fdRenderMine();
+  if(fdMineOpen)setTimeout(()=>document.querySelector(`#mfList .fitem.open`)?.scrollIntoView({block:"nearest",behavior:"smooth"}),30);}
+function fdFoodRow(f,key,logJs,sub,rmIdx){
+  const open=fdMineOpen===key, u=f.ml?"ml":"g", jk=escH(String(key).replace(/\\/g,"\\\\").replace(/'/g,"\\'"));
+  const carb=x=>{const c=(x.k-4*(+x.p||0)-9*(+x.f||0))/4;return c<2?0:Math.round(c*10)/10;};   // under 2 g is rounding in the kJ, not carbs
+  let body="";
+  if(open){
+    const ln=(a,b)=>`<div class="mfrow"><span>${a}</span><b>${b}</b></div>`;
+    const nums=(m,lab)=>ln(lab,`${kj(f.k*m)} kJ · ${r1(f.p*m)} g protein · ${r1(f.f*m)} g fat · ${r1(carb(f)*m)} g carbs`);
+    body+=f.each?nums(1,"Each"):nums(1,`Per 100 ${u}`);
+    if(!f.each&&f.u?.[0])body+=nums(f.u[0]/100,`1 ${escH(f.u[1]||"serving")} = ${f.u[0]} ${u}`);
+    if(f.dw)body+=ln("Whole dish",`${f.dw} g cooked`);
+    if(f.parts?.length)body+=ln("Made of",escH(f.parts.map(o=>o.n).join(", ")));
+    if(f.stock)body+=ln("App's numbers",`${kj(f.stock.k)} kJ · ${f.stock.p} g protein · ${f.stock.f} g fat`);
+    const le=fcLastEntry(f.n), lk=le&&Object.keys(calLog).find(k=>(calLog[k].eat||[]).includes(le));
+    body+=ln("Last logged",le?`${lk===todayKey()?"today":dayLabel(lk)} · ${Math.round(le.g)} ${u}`:"not yet");
+    body=`<div class="mfdet">${body}<div class="mfbtns"><button class="fdlog" onclick="event.stopPropagation();${logJs}">Log it</button>${rmIdx!=null?`<button class="btn" onclick="event.stopPropagation();rmMyFood(${rmIdx})">Remove</button>`:""}</div></div>`;
+  }
+  return `<div class="fitem mfit${open?" open":""}" onclick="fdMineTog('${jk}')"><div class="fi-info"><div class="fi-n">${escH(f.n)} <span class="mfchev">${open?"▴":"▾"}</span></div>${open?"":`<div class="fi-m2">${sub}</div>`}</div>${body}</div>`;
+}
 function fdRenderMine(){
   const ml=document.getElementById("mfList"); if(!ml)return;
   const q=(document.getElementById("fdMineQ")?.value||"").trim().toLowerCase();
   const ms=myFoods.map((f,i)=>[f,i]).filter(([f])=>f.meal&&(!q||f.n.toLowerCase().includes(q))), mm=document.getElementById("mfMeals");
   if(mm)mm.innerHTML=ms.length?`<div class="fdhead">Meals & dishes · tap one to change it</div>`+ms.map(([f,i])=>`<div class="fitem"><div class="fi-info" onclick="mbStart(${i})" style="cursor:pointer"><div class="fi-n">${escH(f.n)} <span style="color:var(--accent2);font-weight:600;font-size:12px">✎</span></div><div class="fi-m2">${f.parts?.length||0} ingredient${f.parts?.length===1?"":"s"} · ${fdKjOf(f)}</div></div><button class="fdlog" onclick="fdLogMeal(${i})">Log</button></div>`).join("")+`<div style="height:14px"></div>`:"";
-  const fs=myFoods.map((f,i)=>[f,i]).filter(([f])=>!f.meal&&(!q||f.n.toLowerCase().includes(q)));
-  ml.innerHTML=fs.length?fs.map(([f,i])=>`<div class="fitem"><div class="fi-info" onclick="fdLogFood(${i})" style="cursor:pointer"><div class="fi-n">${escH(f.n)}</div><div class="fi-m2">${f.each?`each · ${kj(f.k)} kJ`:`per 100 ${f.ml?"ml":"g"} · ${kj(f.k)} kJ${f.u?` · 1 = ${f.u[0]} ${f.ml?"ml":"g"}`:""}`} · ${f.p} g protein · ${f.f} g fat</div></div><button class="rm" onclick="rmMyFood(${i})">×</button></div>`).join("")
-    :`<div class="addhint">${q?"No food matches that.":"No saved foods yet. Scan a label or look a food up with Claude and it's saved here."}</div>`;
-  const bs=Object.keys(foodFix).map(builtinOf).filter(b=>b&&b.stock&&(!q||b.n.toLowerCase().includes(q)));
-  if(bs.length)ml.innerHTML+=`<div class="fdhead">Built-in foods you changed</div>`+bs.map(b=>`<div class="fitem"><div class="fi-info" onclick="fdLogBuiltin('${escH(b.n.replace(/\\/g,"\\\\").replace(/'/g,"\\'"))}')" style="cursor:pointer"><div class="fi-n">${escH(b.n)}</div><div class="fi-m2">${b.each?"each":`per 100 ${b.ml?"ml":"g"}`} · ${kj(b.k)} kJ · ${b.p} g protein · ${b.f} g fat · app's: ${kj(b.stock.k)} kJ</div></div></div>`).join("");
-  // v146: built-in foods you've logged (e.g. lean mince = Beef Mince 10%), newest first, and when searching,
-  // every other food the Log food box would find, so the same foods show in both places
-  const shown=new Set(fs.map(([f])=>f.n).concat(bs.map(b=>b.n)));
   const qa=q?fcParse(q).q:"", words=qa.split(" ").filter(w=>w&&!FC_STOP.has(w));
-  const hit=b=>!q||fcScore(b,words)>=0||b.n.toLowerCase().includes(q);
+  const hit=b=>!q||b.n.toLowerCase().includes(q)||(words.length&&fcScore(b,words)>=0);
+  const lj=n=>`fdLogBuiltin('${escH(n.replace(/\\/g,"\\\\").replace(/'/g,"\\'"))}')`;
+  const per=b=>`${b.each?`each · ${kj(b.k)} kJ`:`per 100 ${b.ml?"ml":"g"} · ${kj(b.k)} kJ`} · ${b.p} g protein · ${b.f} g fat`;
+  const fs=myFoods.map((f,i)=>[f,i]).filter(([f])=>!f.meal&&hit(f));
+  let h=fs.length?fs.map(([f,i])=>fdFoodRow(f,"m:"+f.n,`fdLogFood(${i})`,`${f.each?`each · ${kj(f.k)} kJ`:`per 100 ${f.ml?"ml":"g"} · ${kj(f.k)} kJ${f.u?` · 1 = ${f.u[0]} ${f.ml?"ml":"g"}`:""}`} · ${f.p} g protein · ${f.f} g fat`,i)).join("")
+    :`<div class="addhint">${q?"None of your saved foods match that.":"No saved foods yet. Scan a label or look a food up with Claude and it's saved here."}</div>`;
+  const bs=Object.keys(foodFix).map(builtinOf).filter(b=>b&&b.stock&&hit(b));
+  if(bs.length)h+=`<div class="fdhead">Built-in foods you changed</div>`+bs.map(b=>fdFoodRow(b,"b:"+b.n,lj(b.n),`${per(b)} · app's: ${kj(b.stock.k)} kJ`)).join("");
+  // v146: built-in foods you've logged, newest first, and when searching, every other food the Log food box would find
+  const shown=new Set(fs.map(([f])=>f.n).concat(bs.map(b=>b.n)));
   const lg=fdLoggedBuiltins().filter(o=>!shown.has(o.b.n)&&hit(o.b));
   lg.forEach(o=>shown.add(o.b.n));
-  const row=(b,extra)=>`<div class="fitem"><div class="fi-info" onclick="fdLogBuiltin('${escH(b.n.replace(/\\/g,"\\\\").replace(/'/g,"\\'"))}')" style="cursor:pointer"><div class="fi-n">${escH(b.n)}</div><div class="fi-m2">${b.each?`each · ${kj(b.k)} kJ`:`per 100 ${b.ml?"ml":"g"} · ${kj(b.k)} kJ`} · ${b.p} g protein · ${b.f} g fat${extra||""}</div></div></div>`;
-  if(lg.length)ml.innerHTML+=`<div class="fdhead">Foods you've logged · came with the app</div>`+lg.map(o=>row(o.b,` · last ${o.last===todayKey()?"today":dayLabel(o.last)}`)).join("");
+  if(lg.length)h+=`<div class="fdhead">Foods you've logged · came with the app</div>`+lg.map(o=>fdFoodRow(o.b,"b:"+o.b.n,lj(o.b.n),`${per(o.b)} · last ${o.last===todayKey()?"today":dayLabel(o.last)}`)).join("");
   if(words.length){
     const more=FOODS.concat(DRINKS,partFoods()).filter(b=>!shown.has(b.n)).map(b=>({b,s:fcScore(b,words)})).filter(x=>x.s>=0)
       .sort((a,b)=>b.s-a.s||a.b.n.length-b.b.n.length).slice(0,12).map(x=>x.b);
-    if(more.length)ml.innerHTML+=`<div class="fdhead">More foods you can log</div>`+more.map(b=>row(b)).join("");
+    if(more.length)h+=`<div class="fdhead">More foods you can log</div>`+more.map(b=>fdFoodRow(b,"b:"+b.n,lj(b.n),per(b))).join("");
   }
-  if(q&&!fs.length&&ml.innerHTML.includes("fdhead"))ml.querySelector(".addhint")?.remove();
+  if(q&&!fs.length&&h.includes("fdhead"))h=h.replace(/^<div class="addhint">.*?<\/div>/,"");
+  ml.innerHTML=h;
 }
 function fdLoggedBuiltins(){
   const mine=new Set(myFoods.map(f=>f.n)), seen=new Map();
