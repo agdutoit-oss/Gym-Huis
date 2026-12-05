@@ -1386,7 +1386,7 @@
     </div><!-- /fdLogRest -->
 
     <div id="fdMine" class="fdpanel" style="display:none">
-      <input type="text" id="fdMineQ" class="calinput" style="width:100%;margin-bottom:10px" placeholder="Search your foods and meals" autocomplete="off" oninput="fdRenderMine()">
+      <input type="text" id="fdMineQ" class="calinput" style="width:100%;margin-bottom:10px" placeholder="Search any food or meal" autocomplete="off" oninput="fdRenderMine()">
       <button class="btn primary" style="width:100%;margin-bottom:6px" onclick="mbStart()">🥪 Make a meal or dish</button>
       <div class="fdlead" style="margin-bottom:12px">Paste a recipe, take a photo of one, or add the ingredients one by one.</div>
       <div id="mfMeals"></div>
@@ -7874,7 +7874,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v145"]};
+ data:["Save & Settings","Backup your data · v146"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -7951,6 +7951,27 @@ function fdRenderMine(){
     :`<div class="addhint">${q?"No food matches that.":"No saved foods yet. Scan a label or look a food up with Claude and it's saved here."}</div>`;
   const bs=Object.keys(foodFix).map(builtinOf).filter(b=>b&&b.stock&&(!q||b.n.toLowerCase().includes(q)));
   if(bs.length)ml.innerHTML+=`<div class="fdhead">Built-in foods you changed</div>`+bs.map(b=>`<div class="fitem"><div class="fi-info" onclick="fdLogBuiltin('${escH(b.n.replace(/\\/g,"\\\\").replace(/'/g,"\\'"))}')" style="cursor:pointer"><div class="fi-n">${escH(b.n)}</div><div class="fi-m2">${b.each?"each":`per 100 ${b.ml?"ml":"g"}`} · ${kj(b.k)} kJ · ${b.p} g protein · ${b.f} g fat · app's: ${kj(b.stock.k)} kJ</div></div></div>`).join("");
+  // v146: built-in foods you've logged (e.g. lean mince = Beef Mince 10%), newest first, and when searching,
+  // every other food the Log food box would find, so the same foods show in both places
+  const shown=new Set(fs.map(([f])=>f.n).concat(bs.map(b=>b.n)));
+  const qa=q?fcParse(q).q:"", words=qa.split(" ").filter(w=>w&&!FC_STOP.has(w));
+  const hit=b=>!q||fcScore(b,words)>=0||b.n.toLowerCase().includes(q);
+  const lg=fdLoggedBuiltins().filter(o=>!shown.has(o.b.n)&&hit(o.b));
+  lg.forEach(o=>shown.add(o.b.n));
+  const row=(b,extra)=>`<div class="fitem"><div class="fi-info" onclick="fdLogBuiltin('${escH(b.n.replace(/\\/g,"\\\\").replace(/'/g,"\\'"))}')" style="cursor:pointer"><div class="fi-n">${escH(b.n)}</div><div class="fi-m2">${b.each?`each · ${kj(b.k)} kJ`:`per 100 ${b.ml?"ml":"g"} · ${kj(b.k)} kJ`} · ${b.p} g protein · ${b.f} g fat${extra||""}</div></div></div>`;
+  if(lg.length)ml.innerHTML+=`<div class="fdhead">Foods you've logged · came with the app</div>`+lg.map(o=>row(o.b,` · last ${o.last===todayKey()?"today":dayLabel(o.last)}`)).join("");
+  if(words.length){
+    const more=FOODS.concat(DRINKS,partFoods()).filter(b=>!shown.has(b.n)).map(b=>({b,s:fcScore(b,words)})).filter(x=>x.s>=0)
+      .sort((a,b)=>b.s-a.s||a.b.n.length-b.b.n.length).slice(0,12).map(x=>x.b);
+    if(more.length)ml.innerHTML+=`<div class="fdhead">More foods you can log</div>`+more.map(b=>row(b)).join("");
+  }
+  if(q&&!fs.length&&ml.innerHTML.includes("fdhead"))ml.querySelector(".addhint")?.remove();
+}
+function fdLoggedBuiltins(){
+  const mine=new Set(myFoods.map(f=>f.n)), seen=new Map();
+  for(const k of Object.keys(calLog).sort().reverse())for(const x of (calLog[k].eat||[])){
+    const b=x.food&&builtinOf(x.food); if(!b||mine.has(b.n)||seen.has(b.n))continue; seen.set(b.n,{b,last:k});}
+  return [...seen.values()];
 }
 function fdLogBuiltin(n){fdOpen("log");fcSel=null;fcNum=null;fcGramsManual=false;document.getElementById("fcGrams").value="";fcPick(n);
   document.getElementById("fcalcBox")?.scrollIntoView({block:"start"});}
