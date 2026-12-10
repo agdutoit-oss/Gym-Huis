@@ -1395,7 +1395,7 @@
     <div id="fdLogRest">
 
 
-    <div class="fdhead">Logged today <span style="text-transform:none;letter-spacing:0;font-weight:500">· tap one to fix it</span></div>
+    <div class="fdhead"><span id="calListHd">Logged today</span> <span style="text-transform:none;letter-spacing:0;font-weight:500">· tap one to fix it</span></div>
     <div id="calList"></div>
     <label class="calchk" id="calPartialRow"><input type="checkbox" id="calPartial" onchange="togglePartial()"> I didn't log everything this day</label>
 
@@ -1417,7 +1417,6 @@
       <div class="fdlead" style="margin-bottom:12px">Paste a recipe, take a photo of one, or add the ingredients one by one.</div>
       <div id="mfMeals"></div>
       <div class="fdhead" id="mfFoodsHd">Foods · tap one to see it</div>
-      <div class="fdlead" style="margin-bottom:8px">To fix a food's numbers (yours or one that came with the app), open it, tap Log it, then ✎ Edit this food's numbers.</div>
       <div id="mfList"></div>
     </div>
 
@@ -3995,7 +3994,8 @@ function doImport(){
     if(Array.isArray(d.myFoods)){myFoods=d.myFoods;saveMyFoods();}
     if(d.foodFix&&typeof d.foodFix==="object"){foodFix=d.foodFix;saveFoodFix();}
     if(Array.isArray(d.measLog)){measLog=d.measLog;saveMeas();}
-    saveCal();
+    myFoods=myFoods.map(fcWeighable); fdFixZeroProtein(); foodRepair();   // v153: imported food data gets the same repairs as on load
+    saveCal(); saveMyFoods();
     save();saveFood();
     renderGoals();renderLib();renderPlan();renderDaySelect();
     document.getElementById("dataArea").innerHTML="";
@@ -5010,6 +5010,69 @@ const FOODS=[
  {n:"NiHPRO Protein Isolate, Vanilla Custard (Nutritech)",c:"Supplements",p:81.6,f:6.1,k:384.8,ml:false,
   a:"nihpro nutritech protein powder shake whey isolate vanilla custard scoop scoops",
   s:[[32,"1 serving · 2 scoops 32 g"],[16,"1 scoop 16 g"],[48,"3 scoops 48 g"],[64,"2 servings 64 g"]],u:[32,"serving"]},
+ // v153: everyday carbs, fruit, veg, nuts and snacks (USDA FoodData Central and SA labels; carbs are glycaemic, fibre left out, like SA labels)
+ {n:"White Rice (cooked)",c:"Starches",p:2.7,f:0.3,k:130,cb:27.8,a:"rice basmati jasmine plain"},
+ {n:"Brown Rice (cooked)",c:"Starches",p:2.7,f:1,k:123,cb:24,a:"rice"},
+ {n:"Pasta (cooked)",c:"Starches",p:5.8,f:0.9,k:158,cb:29.1,a:"spaghetti macaroni penne fusilli noodles"},
+ {n:"Couscous (cooked)",c:"Starches",p:3.8,f:0.2,k:112,cb:21.8},
+ {n:"Quinoa (cooked)",c:"Starches",p:4.4,f:1.9,k:120,cb:18.5},
+ {n:"Pap, stiff (maize meal, cooked)",c:"Starches",p:2.1,f:0.4,k:97,cb:20.5,a:"mieliepap mielie mealie maize porridge phutu putu krummelpap"},
+ {n:"Oats (dry)",c:"Starches",p:13.2,f:6.5,k:379,cb:57.6,a:"oatmeal rolled oats jungle"},
+ {n:"Oats Porridge (cooked)",c:"Starches",p:2.5,f:1.5,k:71,cb:10.3,a:"oatmeal porridge"},
+ {n:"Weet-Bix",c:"Starches",p:12,f:1.4,k:356,cb:67,a:"weetbix weetabix cereal"},
+ {n:"Corn Flakes",c:"Starches",p:7.5,f:0.4,k:357,cb:81,a:"cornflakes kelloggs cereal"},
+ {n:"White Bread",c:"Starches",p:8.5,f:2.5,k:250,cb:46,a:"toast slice sandwich loaf albany sasko"},
+ {n:"Brown Bread",c:"Starches",p:9,f:2.5,k:230,cb:40,a:"toast slice sandwich loaf wholewheat albany sasko"},
+ {n:"Bread Roll (white)",c:"Starches",p:9,f:3.5,k:270,cb:49,a:"bun hotdog roll burger bun"},
+ {n:"Tortilla Wrap",c:"Starches",p:8.3,f:7.5,k:310,cb:49,a:"wrap tortilla"},
+ {n:"Rusk (buttermilk)",c:"Starches",p:8,f:14,k:430,cb:66,a:"ouma beskuit buttermilk rusks"},
+ {n:"Potato (boiled)",c:"Starches",p:1.9,f:0.1,k:87,cb:18.3,a:"potatoes boiled"},
+ {n:"Potato (baked)",c:"Starches",p:2.5,f:0.1,k:93,cb:19,a:"potatoes jacket"},
+ {n:"Mashed Potato",c:"Starches",p:1.9,f:4.2,k:113,cb:15.3,a:"mash potatoes"},
+ {n:"Roast Potatoes",c:"Starches",p:2.9,f:5,k:150,cb:22,a:"potatoes roasted"},
+ {n:"Sweet Potato (baked)",c:"Starches",p:2,f:0.2,k:90,cb:17.4,a:"sweet potatoes patat"},
+ {n:"Chips / Fries",c:"Starches",p:3.4,f:14.7,k:312,cb:37.4,a:"fries slap chips hot chips french fries"},
+ {n:"Corn on the Cob (boiled)",c:"Veg",p:3.4,f:1.5,k:96,cb:18.6,a:"mielie mealie sweetcorn corn"},
+ {n:"Butternut (cooked)",c:"Veg",p:0.9,f:0.1,k:40,cb:7.3,a:"butternut squash pumpkin"},
+ {n:"Broccoli (boiled)",c:"Veg",p:2.4,f:0.4,k:35,cb:3.9,a:"vegetables veg"},
+ {n:"Mixed Vegetables (boiled)",c:"Veg",p:2.9,f:0.2,k:65,cb:8.7,a:"veg vegetables peas carrots"},
+ {n:"Green Beans (boiled)",c:"Veg",p:1.9,f:0.3,k:35,cb:4.7,a:"veg vegetables beans"},
+ {n:"Carrots (raw)",c:"Veg",p:0.9,f:0.2,k:41,cb:6.8,a:"veg vegetables carrot"},
+ {n:"Tomato (raw)",c:"Veg",p:0.9,f:0.2,k:18,cb:2.7,a:"tomatoes salad"},
+ {n:"Onion (raw)",c:"Veg",p:1.1,f:0.1,k:40,cb:7.6,a:"onions"},
+ {n:"Salad Leaves / Lettuce",c:"Veg",p:1.4,f:0.2,k:15,cb:1.6,a:"salad greens spinach rocket lettuce"},
+ {n:"Cucumber",c:"Veg",p:0.7,f:0.1,k:15,cb:3.1,a:"salad"},
+ {n:"Mushrooms (cooked)",c:"Veg",p:2.2,f:0.5,k:28,cb:3.1,a:"mushroom"},
+ {n:"Avocado",c:"Veg",p:2,f:14.7,k:160,cb:1.8,a:"avo avos"},
+ {n:"Banana",c:"Fruit",p:1.1,f:0.3,k:89,cb:20.2,a:"fruit bananas"},
+ {n:"Apple",c:"Fruit",p:0.3,f:0.2,k:52,cb:11.4,a:"fruit apples"},
+ {n:"Orange",c:"Fruit",p:0.9,f:0.1,k:47,cb:9.4,a:"fruit oranges"},
+ {n:"Naartjie",c:"Fruit",p:0.8,f:0.3,k:53,cb:11.5,a:"fruit mandarin tangerine naartjies"},
+ {n:"Grapes",c:"Fruit",p:0.7,f:0.2,k:69,cb:17.2,a:"fruit"},
+ {n:"Strawberries",c:"Fruit",p:0.7,f:0.3,k:32,cb:5.7,a:"fruit berries"},
+ {n:"Blueberries",c:"Fruit",p:0.7,f:0.3,k:57,cb:12.1,a:"fruit berries"},
+ {n:"Mango",c:"Fruit",p:0.8,f:0.4,k:60,cb:13.4,a:"fruit"},
+ {n:"Pineapple",c:"Fruit",p:0.5,f:0.1,k:50,cb:11.7,a:"fruit"},
+ {n:"Watermelon",c:"Fruit",p:0.6,f:0.2,k:30,cb:7.2,a:"fruit"},
+ {n:"Baked Beans (tinned)",c:"Legumes & nuts",p:4.6,f:0.5,k:80,cb:12,a:"koo beans tomato sauce"},
+ {n:"Chickpeas (cooked)",c:"Legumes & nuts",p:8.9,f:2.6,k:164,cb:19.8,a:"chickpea"},
+ {n:"Lentils (cooked)",c:"Legumes & nuts",p:9,f:0.4,k:116,cb:12.2,a:"lentil"},
+ {n:"Hummus",c:"Legumes & nuts",p:7.9,f:9.6,k:166,cb:8.3,a:"houmous"},
+ {n:"Peanut Butter",c:"Legumes & nuts",p:25,f:50,k:588,cb:14,a:"nut butter black cat"},
+ {n:"Peanuts (roasted)",c:"Legumes & nuts",p:24.4,f:49.7,k:587,cb:13.3,a:"nuts"},
+ {n:"Almonds",c:"Legumes & nuts",p:21.2,f:49.9,k:579,cb:9.1,a:"nuts"},
+ {n:"Cashews",c:"Legumes & nuts",p:18.2,f:43.9,k:553,cb:26.9,a:"nuts"},
+ {n:"Honey",c:"Snacks & spreads",p:0.3,f:0,k:304,cb:82.4},
+ {n:"Jam",c:"Snacks & spreads",p:0.4,f:0.1,k:278,cb:68,a:"jelly preserve"},
+ {n:"Tomato Sauce (ketchup)",c:"Snacks & spreads",p:1,f:0.1,k:112,cb:26,a:"ketchup all gold"},
+ {n:"Mayonnaise",c:"Snacks & spreads",p:1,f:75,k:680,cb:0.6,a:"mayo"},
+ {n:"Milk Chocolate",c:"Snacks & spreads",p:7.6,f:29.7,k:535,cb:56,a:"chocolate cadbury dairy milk slab bar"},
+ {n:"Dark Chocolate (70%)",c:"Snacks & spreads",p:7.8,f:42.6,k:598,cb:35,a:"chocolate"},
+ {n:"Potato Crisps",c:"Snacks & spreads",p:7,f:34.6,k:536,cb:48.5,a:"chips simba lays crisps packet"},
+ {n:"Ice Cream (vanilla)",c:"Snacks & spreads",p:3.5,f:11,k:207,cb:22.9,a:"icecream"},
+ {n:"Plain Yoghurt (full fat)",c:"Dairy",p:3.5,f:3.3,k:61,cb:4.7,a:"yogurt yoghurt"},
+ {n:"Feta",c:"Dairy",p:14.2,f:21.3,k:264,cb:4.1,a:"cheese"},
+ {n:"Cottage Cheese",c:"Dairy",p:10.5,f:2.3,k:81,cb:4.8,a:"cheese cottage"},
 ];
 // Extra words people type for a food, so "steak" or "mince" finds it
 const FOOD_ALIASES={
@@ -5046,6 +5109,8 @@ const FOOD_ALIASES={
 const FOOD_BOOST={"Whole Egg (boiled, ~50g)":3,"Ribeye Steak (cooked)":2,"Beef Mince 20% (raw)":2,"Chicken Breast, skinless (roasted)":1,"Chicken Thigh, skin on (roasted)":1,"Butter":1,"Bacon (streaky, cooked)":1,"Cheddar":1};
 // Foods you usually count rather than weigh: [grams each, word]
 const FOOD_UNITS={
+ "White Bread":[35,"slice"],"Brown Bread":[35,"slice"],"Bread Roll (white)":[60,"roll"],"Tortilla Wrap":[62,"wrap"],"Rusk (buttermilk)":[33,"rusk"],"Weet-Bix":[19,"biscuit"],
+ "Banana":[120,"banana"],"Apple":[150,"apple"],"Orange":[140,"orange"],"Naartjie":[80,"naartjie"],"Peanut Butter":[16,"tbsp"],"Honey":[21,"tbsp"],"Jam":[20,"tbsp"],"Mayonnaise":[15,"tbsp"],"Tomato Sauce (ketchup)":[17,"tbsp"],
  "Whole Egg (boiled, ~50g)":[50,"egg"],
  "Egg Yolk (raw)":[17,"yolk"],
  "Egg White (raw)":[33,"white"],
@@ -5170,6 +5235,7 @@ function renderCal(){
 
   // eaten list
   const eat=calLog[key]?.eat||[];
+  const lh=document.getElementById("calListHd"); if(lh)lh.textContent=key===todayKey()?"Logged today":`Logged ${["Yesterday","Tomorrow"].includes(dayLabel(key))?dayLabel(key).toLowerCase():"on "+dayLabel(key)}`;
   document.getElementById("calList").innerHTML = eat.length
     ? eat.map((x,i)=>i===calEditIdx?calEditHtml(x,i):calItemHtml(x,i)).reverse().join("")   // newest at the top
     : `<div class="addhint">Nothing logged yet. Add what you eat above.</div>`;
@@ -5345,13 +5411,14 @@ function repExport(){
     </tbody></table>`;
   }
   h+=`<h2>${repMode==="day"?"What was eaten":"Day by day"}</h2>`+logged.map(d=>{
-    const rows=d.eat.map(x=>{const q=x.q||1, uo=x.ml?"ml":"g", amt=x.g?(q>1?`${q} × ${Math.round(x.g/q)} ${uo}`:`${x.g} ${uo}`)+(x.wt?" "+x.wt:""):(q>1?`${q} ×`:"");
-      return `<tr><td>${escH(x.food||x.label||"Quick add")}${x.ai?' <span class="pr-ai">Claude estimate</span>':""}</td><td>${amt||"–"}</td><td>${kj(x.kcal)}</td><td>${x.p!=null?g(x.p):"–"}</td><td>${x.f!=null?g(x.f):"–"}</td><td>${entryCarbs(x)?g(entryCarbs(x)):"–"}</td></tr>`;}).join("");
+    const rows=d.eat.map(x=>{const q=x.q||1, uo=x.ml?"ml":"g", amt=[x.share?mbFracTxt(x.share):"",x.g?(q>1?`${q} × ${Math.round(x.g/q)} ${uo}`:`${x.g} ${uo}`)+(x.wt?" weighed "+x.wt:""):(q>1?`${q} ×`:"")].filter(Boolean).join(" · ");
+      const known=x.p!=null||x.f!=null||x.c!=null;   // a bare kJ entry has no protein, fat or carbs to show
+      return `<tr><td>${escH(x.food||x.label||"Quick add")}${x.ai?' <span class="pr-ai">Claude estimate</span>':""}</td><td>${amt||"–"}</td><td>${kj(x.kcal)}</td><td>${known?g(x.p):"–"}</td><td>${known?g(x.f):"–"}</td><td>${known?g(entryCarbs(x)):"–"}</td></tr>`;}).join("");
     const burn=d.burn?`<div class="pr-note">Exercise logged: ${kj(d.burn)} kJ${(calLog[d.k]?.burn||[]).map(b=>b.label).filter(Boolean).length?` (${(calLog[d.k].burn).map(b=>escH(b.label)).filter(Boolean).join(", ")})`:""}</div>`:"";
     return `<div class="pr-day"><h3>${long(d.k)}<span>${kj(d.kcal)} kJ of ${kj(d.target)} kJ · ${d.kcal<=d.target?`${kj(d.target-d.kcal)} under`:`${kj(d.kcal-d.target)} over`}</span></h3>
       <table class="pr-t"><thead><tr><th>Food or drink</th><th>Amount</th><th>kJ</th><th>Protein g</th><th>Fat g</th><th>Carbs g</th></tr></thead><tbody>${rows}
       <tr class="pr-tot"><td>Total</td><td></td><td>${kj(d.kcal)}</td><td>${g(d.p)}</td><td>${g(d.f)}</td><td>${g(d.c)}</td></tr></tbody></table>${burn}</div>`;}).join("");
-  h+=`<div class="pr-foot">Amounts are what was logged in the app. Values come from the app's food list, the person's own saved foods, or estimates by Claude where marked. Days with nothing logged are left out.</div>`;
+  h+=`<div class="pr-foot">Amounts are what was logged in the app. Values come from the app's food list, the person's own saved foods, or estimates by Claude where marked. Carbs are from the label, recipe or Claude where known; otherwise they are the energy left after protein, fat and alcohol. Days with nothing logged are left out.</div>`;
   let el=document.getElementById("printReport");
   if(!el){el=document.createElement("div");el.id="printReport";document.body.appendChild(el);}
   el.innerHTML=h;
@@ -5438,10 +5505,15 @@ function rememberFood(name,tot,q,oldName){
   let food;
   if(tot.g>0){
     food={n:name,c:"My foods",k:r2(tot.k/tot.g*100),p:r1((tot.p||0)/tot.g*100),f:r1((tot.f||0)/tot.g*100)};
-    if(q>1||prev?.u)food.u=[Math.round(tot.g/q),"each"];
+    if(tot.c!=null)food.cb=r2(tot.c/tot.g*100);   // v153: real carbs are kept with the food
+    if(q>1)food.u=[Math.round(tot.g/q),prev?.u?.[1]||"each"]; else if(prev?.u&&!prev.each)food.u=prev.u;   // v153: one serving stays one serving
     if(tot.ml||isDrinkName(name))food.ml=true;
   }else{
     food={n:name,c:"My foods",k:r2(tot.k/q),p:r1((tot.p||0)/q),f:r1((tot.f||0)/q),each:true};
+    if(tot.c!=null)food.cb=r1(tot.c/q);
+  }
+  // v153: keep what the food already knew (serving name, raw/cooked, own cooked weight, pack size, search words)
+  if(prev&&!!prev.each===!!food.each){["st","y","pk","pw","pwn","a","ew"].forEach(k=>{if(prev[k]!=null&&food[k]==null)food[k]=prev[k];});
   }
   myFoods=myFoods.filter(x=>{const n=x.n.toLowerCase();return n!==name.toLowerCase()&&(!oldName||n!==oldName.toLowerCase());});
   const parts=tot.parts||prev?.parts; if(parts?.length){food.parts=parts;food.partsQ=tot.parts?q:(prev.partsQ||1);}
@@ -5450,26 +5522,31 @@ function rememberFood(name,tot,q,oldName){
 function calItemHtml(x,i){
   const q=x.q||1, uo=x.ml?"ml":"g";
   const sub = x.g
-    ? `<div class="fi-m2">${q>1&&x.unit?.g?`${q} × ${Math.round(x.unit.g)} ${uo} = `:""}${x.g} ${uo}${x.wt?" weighed "+x.wt:""} · ${Math.round(x.p||0)} g protein · ${Math.round(x.f||0)} g fat</div>`
-    : (q>1&&x.unit||x.p!=null)?`<div class="fi-m2">${q>1&&x.unit?`${q} × ${kj(x.unit.kcal)} kJ`:""}${q>1&&x.unit&&x.p!=null?" · ":""}${x.p!=null?`${Math.round(x.p||0)} g protein · ${Math.round(x.f||0)} g fat`:""}</div>`:"";
+    ? `<div class="fi-m2">${q>1&&x.unit?.g?`${q} × ${Math.round(x.unit.g)} ${uo} = `:""}${x.g} ${uo}${x.wt?" weighed "+x.wt:""} · ${Math.round(x.p||0)} g protein · ${Math.round(x.f||0)} g fat · ${Math.round(entryCarbs(x))} g carbs</div>`
+    : (q>1&&x.unit||x.p!=null)?`<div class="fi-m2">${q>1&&x.unit?`${q} × ${kj(x.unit.kcal)} kJ`:""}${q>1&&x.unit&&x.p!=null?" · ":""}${x.p!=null?`${Math.round(x.p||0)} g protein · ${Math.round(x.f||0)} g fat · ${Math.round(entryCarbs(x))} g carbs`:""}</div>`:"";
   return `<div class="fitem"><div class="fi-info" onclick="calEdit(${i})" style="cursor:pointer"><div class="fi-n">${escH(x.food||x.label||"Food")}${x.share?` <small style="opacity:.7">(${mbFracTxt(x.share)})</small>`:""}</div>${sub}</div><div class="qty"><button onclick="calStep(${i},-1)" ${q<=1?"disabled":""} aria-label="One less">−</button><span>${q}</span><button onclick="calStep(${i},1)" aria-label="One more">+</button></div><div class="qtyk">${kj(x.kcal)}</div><button class="rm" onclick="rmCal('eat',${i})">×</button></div>`;
 }
+// v153: a saved meal or dish is changed in My foods, never from one logged portion (that used to overwrite it)
+function calEditDish(x){const fd=x&&findFood(x.food);return !!(fd&&fd.c==="My foods"&&(fd.meal||fd.dw||fd.parts?.length));}
 function calEditHtml(x,i){
-  const q=x.q||1, builtin=isBuiltinFood(x.food), name=x.food||x.label||"";
+  const q=x.q||1, builtin=isBuiltinFood(x.food), name=x.food||x.label||"", dish=calEditDish(x);
+  const cPh=x.c==null?`≈ ${Math.round(entryCarbs(x))}, worked out`:"";
   const num=(id,lab,val,ph)=>`<label>${lab}<input id="${id}" class="calinput" type="text" inputmode="decimal" value="${val}" placeholder="${ph||""}" oninput="calEditInput('${id}')"></label>`;
   return `<div class="fitem ceditor"><div style="flex:1;min-width:0">
     <div class="fdhead" style="margin-top:0">Fix what you logged</div>
-    <input id="ceName" class="calinput" style="width:100%" value="${escH(name)}" placeholder="What was it?" ${builtin?"disabled":""}>
+    <input id="ceName" class="calinput" style="width:100%" value="${escH(name)}" placeholder="What was it?" ${builtin||dish?"disabled":""}>
     ${x.parts?.length?`<div class="cehint" style="margin:8px 0 4px">Made of (change any amount and the totals follow):</div>${cePartsHtml(x.parts)}`:(()=>{const fd=findFood(x.food), pr=fd?.parts; return pr?.length?`<div class="cehint" style="margin:8px 0 4px">Made of${x.parts?"":(fd.partsQ>1?` (for ${fd.partsQ})`:"")}:</div>${partsHtml(pr)}`:"";})()}
     ${x.g>0
       ? `<div class="cerow">${num("ceG",`Amount (${calEditUnit(x)})`,x.g)}${num("ceK","Total kJ",kj(x.kcal))}</div>
-    <div class="cerow">${num("ceP","Protein g",x.p!=null?r1(x.p):"","optional")}${num("ceF","Fat g",x.f!=null?r1(x.f):"","optional")}</div>
-    <div class="cehint">Change the amount and the kJ, protein and fat follow.</div>`
-      : `<div class="cerow">${num("ceQ","How many",q)}${num("ceK","Total kJ",kj(x.kcal))}</div>
-    <div class="cerow">${num("ceG",`Total ${calEditUnit(x)==="ml"?"ml":"grams"}`,"","optional")}${num("ceP","Protein g",x.p!=null?r1(x.p):"","optional")}${num("ceF","Fat g",x.f!=null?r1(x.f):"","optional")}</div>
-    <div class="cehint">Add the grams if you know them, and the kJ, protein and fat follow.</div>`}
+    <div class="cerow">${num("ceP","Protein g",x.p!=null?r1(x.p):"","optional")}${num("ceF","Fat g",x.f!=null?r1(x.f):"","optional")}${num("ceC","Carbs g",x.c!=null?r1(x.c):"",cPh)}</div>
+    <div class="cehint">Change the amount and the kJ, protein, fat and carbs follow.</div>`
+      : `<div class="cerow">${num("ceQ","How many",q)}${num("ceG",`Total ${calEditUnit(x)==="ml"?"ml":"grams"}`,"","optional")}${num("ceK","Total kJ",kj(x.kcal))}</div>
+    <div class="cerow">${num("ceP","Protein g",x.p!=null?r1(x.p):"","optional")}${num("ceF","Fat g",x.f!=null?r1(x.f):"","optional")}${num("ceC","Carbs g",x.c!=null?r1(x.c):"",cPh)}</div>
+    <div class="cehint">Add the grams if you know them, and the kJ, protein, fat and carbs follow.</div>`}
     <div class="cehint" id="ceEach"></div>
-    ${builtin?`<div class="cehint">This food is from the built-in list, so only this entry changes.</div>`:`<label class="calchk"><input type="checkbox" id="ceRem" checked onchange="calEditHint()"> Use these numbers next time too</label>`}
+    ${builtin?`<div class="cehint">This food is from the built-in list, so only this entry changes.</div>`
+      :dish?`<div class="cehint">Only this entry changes. To change the saved meal itself, open it in My foods and tap ✎ Change it.</div>`
+      :`<label class="calchk"><input type="checkbox" id="ceRem" checked onchange="calEditHint()"> Use these numbers next time too</label>`}
     <div class="aibtns"><button class="btn primary" onclick="calEditSave(${i})">Save</button><button class="btn ghost" onclick="calEdit(-1)">Cancel</button></div>
     ${x.aiLog?`<div id="ceHow"><button class="aino" onclick="aiLogShow(${x.aiLog})">How Claude worked this out</button></div>`:""}
   </div></div>`;
@@ -5495,6 +5572,7 @@ function calEditPart(){
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v;};
   if(x.g>0||(d("g")&&!findFood(x.food)?.each))set("ceG",Math.max(0,Math.round((+x.g||0)+d("g"))));
   set("ceK",kj(Math.max(0,(+x.kcal||0)+d("k")))); set("ceP",r1(Math.max(0,(+x.p||0)+d("p")))); set("ceF",r1(Math.max(0,(+x.f||0)+d("f"))));
+  set("ceC",r1(Math.max(0,entryCarbs(x)+np.reduce((t,o,j)=>t+(o.c!=null?+o.c:partCarbsOf(o))-(x.parts[j].c!=null?+x.parts[j].c:partCarbsOf(x.parts[j])),0))));
   calEditTyped={}; calEditHint();
 }
 // Drinks and anything named in ml are measured in ml, everything else in grams
@@ -5502,23 +5580,23 @@ function calEditUnit(x){return x.ml||isDrinkName(x.food||x.label)?"ml":"g";}
 // While editing: changing the grams rescales kcal, protein and fat (unless you typed those yourself)
 let calEditOrig=null, calEditTyped={};
 function calEditInput(id){
-  if(id==="ceK"||id==="ceP"||id==="ceF")calEditTyped[id]=true;
+  if(id==="ceK"||id==="ceP"||id==="ceF"||id==="ceC")calEditTyped[id]=true;
   if(id==="ceG")calEditScale();
   calEditHint();
 }
 function calEditScale(){
   const o=calEditOrig; if(!o)return;
   const g=parseFloat(document.getElementById("ceG")?.value); if(!(g>0))return;
-  let per=null;   // kcal/protein/fat per gram
-  if(o.g>0)per={k:o.k/o.g,p:o.p/o.g,f:o.f/o.g};
-  else{const fd=findFood(o.food); if(fd&&!fd.each)per={k:fd.k/100,p:fd.p/100,f:fd.f/100};}
+  let per=null;   // kcal/protein/fat/carbs per gram
+  if(o.g>0)per={k:o.k/o.g,p:o.p/o.g,f:o.f/o.g,c:o.c!=null?o.c/o.g:null};
+  else{const fd=findFood(o.food); if(fd&&!fd.each)per={k:fd.k/100,p:fd.p/100,f:fd.f/100,c:foodCarbs(fd)/100};}
   if(!per)return;
   const set=(id,v)=>{if(!calEditTyped[id]){const el=document.getElementById(id);if(el)el.value=id==="ceK"?kj(v):r1(v);}};
-  set("ceK",per.k*g); set("ceP",per.p*g); set("ceF",per.f*g);
+  set("ceK",per.k*g); set("ceP",per.p*g); set("ceF",per.f*g); if(per.c!=null)set("ceC",per.c*g);
 }
 function calEdit(i){
   const x=i>=0?calDay(selKey).eat[i]:null;
-  calEditOrig=x?{g:+x.g||0,k:+x.kcal||0,p:+x.p||0,f:+x.f||0,food:x.food}:null; calEditTyped={};
+  calEditOrig=x?{g:+x.g||0,k:+x.kcal||0,p:+x.p||0,f:+x.f||0,c:x.c!=null?+x.c:null,food:x.food}:null; calEditTyped={};
   calEditIdx=i;renderCal();if(i>=0){calEditHint();const f=document.getElementById(x.g>0?"ceG":"ceQ");if(f)f.focus();}}
 function calEditHint(){
   const el=document.getElementById("ceEach"); if(!el)return;
@@ -5537,15 +5615,20 @@ function calEditSave(i){
   const k=Math.round(kJin)===kj(x.kcal)?+x.kcal:toKcal(kJin);   // unchanged kJ keeps the exact stored value
   const g=v("ceG")||0, p=v("ceP")||0, f=v("ceF")||0;
   const builtin=isBuiltinFood(x.food), oldName=x.food||x.label||"";
-  const name=builtin?x.food:((document.getElementById("ceName")?.value||"").trim()||oldName||"Food");
+  const name=builtin||calEditDish(x)?(x.food||oldName):((document.getElementById("ceName")?.value||"").trim()||oldName||"Food");
   const np=ceParts();
-  if(np&&np.some((o,j)=>o!==x.parts[j])){const dc=np.reduce((t,o,j)=>t+(+o.c||0)-(+x.parts[j].c||0),0);if(x.c!=null||dc)x.c=r1(Math.max(0,(+x.c||0)+dc));x.parts=np;}
+  if(np&&np.some((o,j)=>o!==x.parts[j]))x.parts=np;
+  const cIn=v("ceC");   // carbs: what's in the box; an empty box means worked out from kJ, protein and fat
   x.q=q; x.kcal=r2(k); x.p=r1(p); x.f=r1(f); x.label=name;
+  if(cIn!=null&&cIn>=0)x.c=r1(cIn); else delete x.c;
   if(g>0)x.g=Math.round(g); else delete x.g;
   if(calEditUnit(x)==="ml")x.ml=true;
   x.unit={kcal:k/q,g:g>0?g/q:undefined,p:p/q,f:f/q,c:x.c!=null?x.c/q:undefined};
-  if(!builtin){
-    if(document.getElementById("ceRem")?.checked){ rememberFood(name,{k,g,p,f,ml:x.ml,parts:x.parts},q,oldName); x.food=name; }
+  if(calEditDish({food:oldName})){ /* a saved meal: this entry only (v153) */ }
+  else if(!builtin){
+    if(document.getElementById("ceRem")?.checked){
+      if(oldName&&name!==oldName)Object.values(calLog).forEach(d=>(d.eat||[]).forEach(e=>{if(e!==x&&e.food===oldName){e.food=name;e.label=name;}}));   // v153: its history follows the new name
+      rememberFood(name,{k,g,p,f,c:x.c,ml:x.ml,parts:x.parts},q,oldName); x.food=name; }
     else if(findFood(name)) x.food=name; else delete x.food;
   }
   calEditIdx=-1; saveCal(); renderCal(); toast("Saved");
@@ -5705,12 +5788,19 @@ function tgtDayAdj(k,e){
   const S=2.5*e.kg*(p.mins/p.days/60);
   return isTrainDay(k)?S*(7-p.days)/7:-S*p.days/7;
 }
-// carbs in a logged item: Claude gives them; otherwise what's left after protein and fat (alcohol counts here too)
+/* v153: carbs, one rule everywhere. Real carbs (a label, Claude, a recipe, the app's list: f.cb on a food, x.c on a
+   logged item) always win. Only without them are carbs worked out: the kJ left after protein, fat and any alcohol.
+   Under 6% of the energy counts as 0, because that's rounding in the label, not carbs. */
+function carbsLeft(kcal,p,f,alc){const k=+kcal||0, c=(k-4*(+p||0)-9*(+f||0)-(+alc||0))/4;return c*4>k*0.06?c:0;}
+// kcal from alcohol in 100 ml (or one "each") of a drink with an abv: 0.789 g per ml, 7 kcal per g
+function alcKcal(f){return f&&f.abv>0?f.abv*0.789*7:0;}
+// carbs per 100 g/ml of a food (per one for foods logged by count)
+function foodCarbs(f){if(!f)return 0;if(f.cb!=null)return +f.cb||0;return carbsLeft(f.k,f.p,f.f,alcKcal(f));}
+// carbs in a logged item
 function entryCarbs(x){
   if(x.c!=null)return +x.c||0;
   if(x.p==null&&x.f==null)return 0;
-  const k=+x.kcal||0, c=(k-4*(+x.p||0)-9*(+x.f||0))/4;
-  return c*4>k*0.06?c:0;
+  return carbsLeft(x.kcal,x.p,x.f);
 }
 function calMaintFor(k){const e=tgtEntryAny(k);return e?e.maint:calMaintenance();}
 function calMaintDay(k){return calMaintFor(k)+((tgtEntry(k)||calCfg.addBurn)?calBurned(k):0);}
@@ -6076,7 +6166,7 @@ function aiRender(){
       return `<div class="aiitem"><div><div class="fi-n">${escH(i.name)}</div>
       <div class="aiamt"><input id="aiAmt${x}" class="calinput" type="text" inputmode="decimal" value="${gr?i.grams:(i.count||1)}" oninput="aiAmt(${x})" onfocus="this.select()"> ${gr?(isDrinkName(i.name)?"ml":"g"):"×"}${gr&&i.count>1?` <span class="fi-m2">(${i.count} ×)</span>`:""}</div>
       <div class="fi-m2" id="aiM${x}">${aiMacros(i)}</div></div>
-      <div class="aik" id="aiK${x}">${kj(i.kcal)}</div></div><div id="aiP${x}">${partsHtml(i.parts)}</div>`;}).join("")}
+      <div class="aik" id="aiK${x}">${kj(i.kcal)}</div></div><div id="aiP${x}">${partsHtml(i.parts)}</div>${mealWarnHtml(i.name,i.parts)}`;}).join("")}
     <div class="aisrc">Type how much you had and the numbers follow.</div>
     ${aiResult.working?.length?`<div class="aiwork">${aiResult.working.map(w=>`<div>${escH(w)}</div>`).join("")}</div>`:""}
     ${aiResult.source?`<div class="aisrc">${escH(aiResult.source)}</div>`:""}
@@ -6143,7 +6233,7 @@ function rememberParts(i){
   (i.parts||[]).forEach(x=>{
     const n=String(x.n||"").trim(); if(!n||!(x.g>0)||n.toLowerCase()===String(i.name).toLowerCase())return;
     if(isBuiltinFood(n)||allFoods().some(f=>f.n.toLowerCase()===n.toLowerCase()))return;
-    rememberFood(n,{k:x.k||0,g:x.g,p:x.p,f:x.f},1,null);
+    rememberFood(n,{k:x.k||0,g:x.g,p:x.p,f:x.f,c:x.c},1,null);
     if(myFoods[0]?.n===n&&!myFoods[0].u){myFoods[0].u=[x.g,"serving"];saveMyFoods();}   // the amount that was in the dish
   });
 }
@@ -6152,7 +6242,7 @@ function aiAddAll(){
   const remember=document.getElementById("aiRemember")?.checked;
   if(mb){
     aiResult.items.forEach(i=>{
-      if(remember){rememberParts(i);rememberFood(i.name,{k:i.kcal,g:i.grams,p:i.protein_g,f:i.fat_g,parts:i.parts},i.count||1,null);}
+      if(remember){rememberParts(i);rememberFood(i.name,{k:i.kcal,g:i.grams,p:i.protein_g,f:i.fat_g,c:i.carbs_g,parts:i.parts},i.count||1,null);}
       const b={n:i.name,g:i.grams>0?Math.round(i.grams):(i.count||1),k:r2(i.kcal),p:r1(i.protein_g),f:r1(i.fat_g),c:r1(i.carbs_g)};
       if(!(i.grams>0))b.each=true; else if(isDrinkName(i.name))b.ml=true;
       mb.rows.push({b,g:b.g,wt:null});
@@ -6171,7 +6261,7 @@ function aiAddAll(){
     if(i.grams>0){ent.g=i.grams;ent.unit.g=i.grams/q;if(isDrinkName(i.name))ent.ml=true;}
     if(i.parts?.length)ent.parts=i.parts;
     if(aiResult.logId)ent.aiLog=aiResult.logId;
-    if(remember){rememberParts(i);rememberFood(i.name,{k:i.kcal,g:i.grams,p:i.protein_g,f:i.fat_g,parts:i.parts},q,null);}
+    if(remember){rememberParts(i);rememberFood(i.name,{k:i.kcal,g:i.grams,p:i.protein_g,f:i.fat_g,c:i.carbs_g,parts:i.parts},q,null);}
     else if(!findFood(i.name))delete ent.food;
     day.eat.push(ent);
   });
@@ -6367,6 +6457,10 @@ const DRINKS=[
  {n:"Boxed / Papsak Wine",c:"Wine",k:80,p:0.1,f:0,a:"wine box cask"},
 ].map(d=>Object.assign({ml:true},d));
 // Serving sizes per drink type: chips shown when a drink is picked, and what "2 beers" means
+// v153: alcohol by volume (%), so the energy from alcohol isn't counted as carbs (a tot of brandy has 0 g carbs, not 14 g).
+// Mixed drinks: one 25 ml tot of 43% in the whole glass.
+const DRINK_ABV={"Castle Lager": 5, "Castle Lite": 4, "Castle Lite Lime": 4, "Castle Milk Stout": 6, "Carling Black Label": 5.5, "Hansa Pilsener": 4.5, "Lion Lager": 4, "Windhoek Lager": 4, "Windhoek Draught": 4, "Windhoek Light": 2.4, "Heineken": 5, "Heineken 0.0 / Alcohol-free Beer": 0, "Amstel Lager": 5, "Amstel Lite": 4, "Stella Artois": 5, "Corona": 4.5, "Peroni": 5.1, "Miller Genuine Draft": 4.7, "Pilsner Urquell": 4.4, "Jack Black Lager": 5, "Guinness": 4.2, "Craft IPA (~6%)": 6, "Flying Fish": 4.5, "Savanna Dry": 6, "Savanna Light": 4.5, "Savanna Dark": 6, "Savanna Angry Lemon": 6, "Hunter's Dry": 5.5, "Hunter's Gold": 4.5, "Hunter's Extreme": 6.5, "Strongbow": 4.5, "Bernini": 5, "Redd's Original": 5, "Brutal Fruit": 4.5, "Smirnoff Spin": 5.5, "Smirnoff Storm": 7, "Sarita": 4.5, "Brandy (43%)": 43, "Vodka (43%)": 43, "Vodka (40%)": 40, "Whisky (43%)": 43, "Gin (43%)": 43, "Rum (43%)": 43, "Cane Spirit (43%)": 43, "Tequila (38%)": 38, "Jägermeister": 35, "Amarula": 17, "Baileys": 17, "Sambuca": 38, "Tequila Rose / Strawberry Cream": 15, "Old Brown Sherry": 17, "Port": 19, "Brandy & Coke (1 tot + 200 ml Coke)": 4.8, "Brandy & Coke No Sugar (1 tot)": 4.8, "Brandy, Kola Tonic & Soda (1 tot)": 4.8, "Brandy & Soda / Water (1 tot)": 4.8, "Rum & Coke (1 tot + 200 ml Coke)": 4.8, "Whisky & Coke (1 tot + 200 ml Coke)": 4.8, "Whisky & Soda / Water (1 tot)": 4.8, "Gin & Tonic (1 tot + 200 ml tonic)": 4.8, "Gin & Sugar-free Tonic (1 tot)": 4.8, "Vodka & Lemonade (1 tot + 200 ml)": 4.8, "Vodka & Soda (1 tot)": 4.8, "Vodka & Red Bull (1 tot + 250 ml)": 3.9, "Jägerbomb": 7.7, "Red Wine (dry)": 13.5, "White Wine (dry)": 12.5, "Rosé Wine": 11.5, "Sweet / Semi-sweet Wine": 11, "Sparkling Wine (brut)": 12, "Sparkling Wine (sweet)": 9, "Boxed / Papsak Wine": 11};
+DRINKS.forEach(d=>{if(DRINK_ABV[d.n]!=null)d.abv=DRINK_ABV[d.n];});
 const DRINK_SIZES={
  "Coffee & Tea":{u:[250,"cup"],s:[[250,"small 250 ml"],[350,"regular 350 ml"],[450,"large 450 ml"]]},
  "Milk":{u:[30,"dash"],s:[[30,"dash 30 ml"],[60,"60 ml"],[125,"half glass"],[250,"glass 250 ml"]]},
@@ -6421,6 +6515,7 @@ function fcWeighable(f){
   const a=f&&f.each&&nameAmount(f.n); if(!a||!(a.v>0))return f;
   const per=v=>Math.round((+v||0)/a.v*1000)/10;
   const o={n:f.n,c:f.c,k:r2((+f.k||0)/a.v*100),p:per(f.p),f:per(f.f),u:[a.v,"serving"]};
+  if(f.cb!=null)o.cb=per(f.cb);
   if(f.parts){o.parts=f.parts;o.partsQ=f.partsQ;}
   if(f.meal)o.meal=true;
   if(a.ml)o.ml=true;
@@ -6437,9 +6532,10 @@ const FOODFIX_KEY="hgt_foodfix_v1";
 let foodFix={};
 function builtinOf(n){n=FOOD_RENAMED[n]||n;return FOODS.find(x=>x.n===n)||DRINKS.find(x=>x.n===n)||null;}
 function applyFoodFix(){
-  FOODS.concat(DRINKS).forEach(b=>{if(b.stock){b.k=b.stock.k;b.p=b.stock.p;b.f=b.stock.f;delete b.stock;}});
+  FOODS.concat(DRINKS).forEach(b=>{if(b.stock){b.k=b.stock.k;b.p=b.stock.p;b.f=b.stock.f;if(b.stock.cb!=null)b.cb=b.stock.cb;else delete b.cb;delete b.stock;}});
   Object.entries(foodFix).forEach(([n,v])=>{const b=builtinOf(n);if(!b||!v)return;
-    b.stock={k:b.k,p:b.p,f:b.f}; b.k=+v.k||0; b.p=+v.p||0; b.f=+v.f||0;});
+    b.stock={k:b.k,p:b.p,f:b.f,...(b.cb!=null?{cb:b.cb}:{})}; b.k=+v.k||0; b.p=+v.p||0; b.f=+v.f||0;
+    if(v.c!=null)b.cb=+v.c; else delete b.cb;});   // your own numbers without carbs: worked out from yours
 }
 function loadFoodFix(){try{foodFix=JSON.parse(localStorage.getItem(FOODFIX_KEY)||"{}")||{};}catch(e){foodFix={};}applyFoodFix();}
 function saveFoodFix(){try{localStorage.setItem(FOODFIX_KEY,JSON.stringify(foodFix));}catch(e){}applyFoodFix();}
@@ -6457,7 +6553,8 @@ const FC_YIELD={"Ribeye Steak (cooked)":.75,"Sirloin Steak (cooked)":.75,"Rump S
  "Pork Belly (roasted)":.65,"Pork Chop (cooked)":.75,"Pork Loin (roasted)":.75,"Pork Ribs (roasted)":.7,"Bacon (streaky, cooked)":.35,"Pork Sausage (cooked)":.8,"Gammon / Ham (cooked)":.75,
  "Chicken Thigh, skin on (roasted)":.72,"Chicken Breast, skinless (roasted)":.75,"Chicken Wings (roasted)":.7,"Chicken Drumstick, skin on (roasted)":.72,"Roast Chicken (meat + skin)":.72,
  "Chicken Liver (cooked)":.8,"Duck, skin on (roasted)":.6,"Turkey Breast (roasted)":.75,
- "Salmon, farmed (cooked)":.8,"Mackerel (cooked)":.8,"Hake / White Fish (cooked)":.8,"Trout (cooked)":.8,"Cod (cooked)":.8,"Tuna Steak (cooked)":.8,"Prawns (cooked)":.8,"Calamari (raw)":.75};
+ "Salmon, farmed (cooked)":.8,"Mackerel (cooked)":.8,"Hake / White Fish (cooked)":.8,"Trout (cooked)":.8,"Cod (cooked)":.8,"Tuna Steak (cooked)":.8,"Prawns (cooked)":.8,"Calamari (raw)":.75,
+ "White Rice (cooked)":2.8,"Brown Rice (cooked)":2.5,"Pasta (cooked)":2.25,"Couscous (cooked)":2.4,"Quinoa (cooked)":2.7,"Pap, stiff (maize meal, cooked)":3,"Chickpeas (cooked)":2.4,"Lentils (cooked)":2.5};
 // v85: saved foods (your own, label scans, Claude lookups) get a yield from their name too:
 // meat and fish lose water when cooked (under 1), rice, pasta and grains soak it up (over 1)
 const FC_YIELD_WORDS=[
@@ -6548,6 +6645,7 @@ function partFoods(){
     const f=o.each?{n:o.n,c:"My foods",k:r2((+o.k||0)/o.g),p:r1((+o.p||0)/o.g),f:r1((+o.f||0)/o.g),each:true}
       :{n:o.n,c:"My foods",k:r2((+o.k||0)/o.g*100),p:r1((+o.p||0)/o.g*100),f:r1((+o.f||0)/o.g*100),u:[Math.round(o.g/q*10)/10,"serving"]};
     if(!o.each&&(o.ml||isDrinkName(o.n)))f.ml=true;
+    if(o.c!=null)f.cb=o.each?r1(+o.c/o.g):r1(+o.c/o.g*100);
     out.push(f);
   }));
   return out;
@@ -6580,7 +6678,7 @@ function fcWeighGo(){
   if(!(dw>0)){toast("Enter the whole cooked dish in grams");document.getElementById("fcWDw")?.focus();return;}
   if(!(por>0)){toast("Enter how many grams you ate");document.getElementById("fcWPor")?.focus();return;}
   const m=(f.partsQ||1)*100/dw;     // the parts are the whole dish (partsQ servings of k each)
-  f.k=r2(f.k*m); f.p=r1(f.p*m); f.f=r1(f.f*m); f.partsQ=1;
+  f.k=r2(f.k*m); f.p=r1(f.p*m); f.f=r1(f.f*m); if(f.cb!=null)f.cb=r1(f.cb*m); f.partsQ=1;
   delete f.each; f.dw=Math.round(dw); saveMyFoods();
   fcWeighOpen=false; fcSel=null; document.getElementById("fcGrams").value=Math.round(por); fcGramsManual=true;
   fcPick(f.n); toast(`Saved ${Math.round(dw)} g as the whole dish. Tap Add to log ${Math.round(por)} g`);
@@ -6601,7 +6699,8 @@ function fcPick(name){
   let f=findFood(name);
   if(!f){f=partFoods().find(x=>x.n===name); if(!f)return; myFoods.unshift(f); saveMyFoods();}   // an ingredient becomes a food of its own
   fcOther=!!f.dw; fcWeighOpen=!mb&&!!f.meal&&!!f.each&&!!f.parts?.length;   // v130: dishes open on grams
-  fcSel=f; fcWt=fcYield(f)?(fcLastWt(f.n)||(fcYield(f)>1?"cooked":fcNative(f))):null;   // v133: rice, pasta, risotto: weighed cooked fpInit(f); fcEditOpen=false;
+  fcSel=f; fcWt=fcYield(f)?(fcLastWt(f.n)||(fcYield(f)>1?"cooked":fcNative(f))):null;   // v133: rice, pasta, risotto: weighed cooked
+  fpInit(f); fcEditOpen=false;   // v153: these two had slipped into the comment above in v133, so meals lost their ingredients
   const el=document.getElementById("fcFood"); el.value=f.n;
   document.getElementById("fcSuggest").innerHTML="";
   const g=document.getElementById("fcGrams");
@@ -6614,7 +6713,7 @@ function fcPick(name){
     let last=f.each?null:fcLastAmount(f.n);
     // last time was about a whole number of portions (215 g ≈ 4 slices of 54 g): use that
     if(last&&u&&f.c==="My foods"){const c=Math.round(last/u[0]);if(c>=1&&Math.abs(last-c*u[0])<=Math.max(2,last*0.02))last=Math.round(c*u[0]*10)/10;}
-    g.value = FOOD_UNITS[f.n]&&u ? u[0]*2 : last ? last : u ? u[0] : "";
+    g.value = last ? last : FOOD_UNITS[f.n]&&u ? u[0]*(FOOD_UNITS[f.n][1]==="egg"?2:1) : u ? u[0] : "";
     fcGramsManual=false;
   }
   // "large latte", "2 cans coke", "black label quart": use that serving size
@@ -6658,7 +6757,7 @@ function fcPkSet(){
   fcPkTyping=true; try{fcRender();}finally{fcPkTyping=false;}
 }
 let fcPkTyping=false;
-function fcCalc(f,g,wt){if(!f.each)g=fcAsListed(f,g,wt);if(f.each)return {k:r2(f.k*g),p:f.p*g,f:f.f*g};return {k:r2(f.k*g/100),p:f.p*g/100,f:f.f*g/100};}
+function fcCalc(f,g,wt){if(!f.each)g=fcAsListed(f,g,wt);const m=f.each?g:g/100;return {k:r2(f.k*m),p:f.p*m,f:f.f*m,c:foodCarbs(f)*m};}
 function fcRender(){
   fcEditSync();
   const gEl=document.getElementById("fcGrams");
@@ -6713,7 +6812,7 @@ function fcRender(){
   const mineY=fcSel.c==="My foods", yy=fcYield(fcSel), yS=yy>=1?`raw ×${r1(yy)} = cooked`:`cooked = raw ×${r2(yy)}`;
   const conv=wtS&&fcWt!==fcNative(fcSel)?`<div class="fcconv">${Math.round(g)} g ${fcWt} ≈ ${Math.round(fcAsListed(fcSel,g,fcWt))} g ${fcNative(fcSel)} (${yS}${fcSel.y?", your weighing":""})${mineY&&!fcPkOn()?` <button class="mblink" style="font-size:12px;padding:0" onclick="fcEditStart()">✎ change</button>`:""}</div>`:"";
   prev.innerHTML=`<div class="fck">${kj(r.k)}<small> kJ</small></div>
-    <b>${how} ${escH(fcSel.n)}</b> · ${Math.round(r.p)} g protein · ${Math.round(r.f)} g fat${conv}`;
+    <b>${how} ${escH(fcSel.n)}</b> · ${Math.round(r.p)} g protein · ${Math.round(r.f)} g fat · ${Math.round(r.c||0)} g carbs${conv}`;
 }
 function fcAdd(){
   if(!fcSel){
@@ -6724,7 +6823,7 @@ function fcAdd(){
   if(!g||g<=0){toast("Enter an amount");fcOther=true;fcRender();document.getElementById("fcGrams").focus();return;}
   const wt=fcYield(fcSel)?fcWt:null;
   if(mb){
-    const r=fcCalc(fcSel,g,wt), b={n:fcSel.n,g:fcSel.each?g:Math.round(g),k:r2(r.k),p:r1(r.p),f:r1(r.f)};
+    const r=fcCalc(fcSel,g,wt), b={n:fcSel.n,g:fcSel.each?g:Math.round(g),k:r2(r.k),p:r1(r.p),f:r1(r.f),c:r1(r.c)};
     if(wt)b.wt=wt; if(fcSel.ml)b.ml=true; if(fcSel.each)b.each=true;
     mb.rows.push({b,g:b.g,wt:b.wt||null});
     toast(`Added ${fcSel.n} to the meal`);
@@ -6732,14 +6831,13 @@ function fcAdd(){
   const r=fcTotal(g);
   const u=fcUnitW(fcSel,wt), cn=u?g/u[0]:1, cnt=Math.abs(cn-Math.round(cn))<0.02?Math.round(cn):1, q=cnt>=1&&cnt<=24?cnt:1;
   const one=fcCalc(fcSel,g/q,wt);
-  const ent={kcal:r.k,label:fcSel.n,food:fcSel.n,p:r1(r.p),f:r1(r.f),q,unit:{kcal:one.k,p:one.p,f:one.f}};
+  const ent={kcal:r.k,label:fcSel.n,food:fcSel.n,p:r1(r.p),f:r1(r.f),c:r1(r.c||0),q,unit:{kcal:one.k,p:one.p,f:one.f,c:one.c}};
   if(!fcSel.each){ent.g=Math.round(r.g);ent.unit.g=r.g/q;ent.unit.kcal=fcSel.k*fcAsListed(fcSel,g,wt)/q/100;}
   if(wt)ent.wt=wt;
   if(fcSel.ml)ent.ml=true;
   if(fpRows){
     ent.parts=fpPartsNow(fpScale(g));
-    ent.unit={kcal:r.k/q,p:r.p/q,f:r.f/q,...(ent.g?{g:ent.g/q}:{})};
-    if(r.c!=null){ent.c=r1(r.c);ent.unit.c=r.c/q;}
+    ent.unit={kcal:r.k/q,p:r.p/q,f:r.f/q,c:(r.c||0)/q,...(ent.g?{g:ent.g/q}:{})};
     if(fpChanged()&&document.getElementById("fpSave")?.checked)fpSaveToFood(g,r);
   }
   calDay(selKey).eat.push(ent);
@@ -6831,7 +6929,9 @@ function fcEditDraw(){
       <label>kJ<input id="feK" class="calinput" type="text" inputmode="decimal" value="${kj(f.k)}"></label>
       <label>Protein g<input id="feP" class="calinput" type="text" inputmode="decimal" value="${f.p}"></label>
       <label>Fat g<input id="feF" class="calinput" type="text" inputmode="decimal" value="${f.f}"></label>
+      <label>Carbs g<input id="feC" class="calinput" type="text" inputmode="decimal" value="${f.cb!=null?f.cb:""}" placeholder="≈ ${r1(foodCarbs(f))}"></label>
     </div>
+    <div class="cehint">Carbs: copy them off the label. Left empty, they're worked out from the kJ, protein and fat.</div>
     <div class="cehint">What you already logged stays as it was. Only new entries use these numbers.</div>
     <div class="aibtns"><button class="btn primary" onclick="fcEditSave()">Save</button><button class="btn ghost" onclick="fcEditOpen=false;fcRender()">Cancel</button></div>
     ${bi&&f.stock?`<button class="mblink" style="margin-top:10px" onclick="fcEditReset()">↺ Reset to the app's numbers</button>`:""}
@@ -6853,8 +6953,9 @@ function fcEditSave(){
   const name=(document.getElementById("feName")?.value||"").trim(), kJin=num("feK"), p=num("feP"), fat=num("feF");
   if(f.c!=="My foods"){
     if(kJin==null){toast("Enter the kJ");return;}
-    const st=f.stock||{k:f.k,p:f.p,f:f.f}, nk=toKcal(kJin), np=r1(p||0), nf=r1(fat||0);
-    if(kj(nk)===kj(st.k)&&np===r1(st.p)&&nf===r1(st.f))delete foodFix[f.n]; else foodFix[f.n]={k:nk,p:np,f:nf};
+    const st=f.stock||{k:f.k,p:f.p,f:f.f,cb:f.cb}, nk=toKcal(kJin), np=r1(p||0), nf=r1(fat||0), nc=num("feC");
+    const sameC=nc==null||(st.cb!=null&&r1(nc)===r1(st.cb));
+    if(kj(nk)===kj(st.k)&&np===r1(st.p)&&nf===r1(st.f)&&sameC)delete foodFix[f.n]; else foodFix[f.n]={k:nk,p:np,f:nf,...(nc!=null?{c:r1(nc)}:{})};
     saveFoodFix(); fcEditOpen=false;
     fcGramsManual=true; fcSel=null; fcPick(f.n); renderFoodCalc();
     toast(`Saved ${f.n}`); return;
@@ -6870,6 +6971,7 @@ function fcEditSave(){
     f.n=name; saveCal();
   }
   f.k=toKcal(kJin); f.p=r1(p||0); f.f=r1(fat||0);
+  const nc=num("feC"); if(nc!=null)f.cb=r1(nc); else delete f.cb;   // v153: carbs off the label, or worked out
   if(!f.each&&!f.parts?.length){
     // v133: the raw and cooked weights set this food's own ratio (blank = the app's guess from the name, or none)
     const yr=num("feYr"), yc=num("feYc"), def=fcYieldByName(name);
@@ -6901,10 +7003,12 @@ function partAt(b,g,wt){
   const yf=wt&&b.wt&&wt!==b.wt?partYield(b):null;
   if(yf)m*=fcAsListed(yf,100,wt)/fcAsListed(yf,100,b.wt);
   const o={n:b.n,g:b.each?r1(g):Math.round(g),k:r2(b.k*m),p:r1((b.p||0)*m),f:r1((b.f||0)*m)};
-  if(b.c!=null)o.c=r1(b.c*m);
+  o.c=r1(b.c!=null?b.c*m:partCarbsOf(b)*m);   // v153: every ingredient has carbs
   if(wt||b.wt)o.wt=wt||b.wt; if(b.ml)o.ml=true; if(b.each)o.each=true;
   return o;
 }
+// carbs of a stored ingredient that has none yet: from the food it names (same kJ share), else worked out
+function partCarbsOf(o){const fd=findFood(o.n);if(fd&&!fd.parts?.length&&fd.cb!=null&&fd.k>0)return fd.cb*(+o.k||0)/fd.k;return carbsLeft(o.k,o.p,o.f,fd&&fd.abv?alcKcal(fd)*(+o.k||0)/(fd.k||1):0);}
 function partScale(o,s){return s===1?o:{...o,g:o.each?r1(o.g*s):Math.round(o.g*s),k:r2(o.k*s),p:r1(o.p*s),f:r1(o.f*s),...(o.c!=null?{c:r1(o.c*s)}:{})};}
 function rowsOf(parts,q){
   q=q||1;
@@ -6961,11 +7065,10 @@ function fcTotal(g){
   const wt=fcYield(fcSel)?fcWt:null, r={...fcCalc(fcSel,g,wt),g};
   if(!fpRows)return r;
   const s=fpScale(g); if(!(s>0))return r;
-  const now=sumParts(fpRows.map(x=>partAt(x.b,x.g,x.wt))), was=sumParts(fpRows.map(x=>x.b));
-  if(fcSel.dw){const o={k:now.k*s,p:now.p*s,f:now.f*s,g};if(now.allC)o.c=now.c*s;return o;}   // a portion of the whole pot
-  r.k=Math.max(0,r.k+(now.k-was.k)*s); r.p=Math.max(0,r.p+(now.p-was.p)*s); r.f=Math.max(0,r.f+(now.f-was.f)*s);
+  const now=sumParts(fpRows.map(x=>partAt(x.b,x.g,x.wt))), was=sumParts(fpRows.map(x=>partAt(x.b,x.b.g,x.b.wt)));
+  if(fcSel.dw)return {k:now.k*s,p:now.p*s,f:now.f*s,c:now.c*s,g};   // a portion of the whole pot
+  r.k=Math.max(0,r.k+(now.k-was.k)*s); r.p=Math.max(0,r.p+(now.p-was.p)*s); r.f=Math.max(0,r.f+(now.f-was.f)*s); r.c=Math.max(0,r.c+(now.c-was.c)*s);
   if(!fcSel.each)r.g=Math.max(0,g+(now.g-was.g)*s);
-  if(now.allC&&fpRows.length)r.c=now.c*s;
   return r;
 }
 function fpDwIn(){const v=parseFloat(document.getElementById("fpDw")?.value);fpDw=v>0?v:0;fpSaveVis();fpShare();fcRender();}
@@ -7000,12 +7103,12 @@ function fpSaveToFood(g,r){
   const parts=fpRows.filter(x=>x.g>0||!(x.b.g>0)).map(x=>partAt(x.b,x.g,x.wt));
   const now=sumParts(parts);
   if(f.each){
-    const was=sumParts(fpRows.map(x=>x.b));
-    f.k=r2(Math.max(0,f.k+now.k-was.k)); f.p=r1(Math.max(0,f.p+now.p-was.p)); f.f=r1(Math.max(0,f.f+now.f-was.f));
+    const was=sumParts(fpRows.map(x=>partAt(x.b,x.b.g,x.b.wt)));
+    f.k=r2(Math.max(0,f.k+now.k-was.k)); f.p=r1(Math.max(0,f.p+now.p-was.p)); f.f=r1(Math.max(0,f.f+now.f-was.f)); f.cb=r1(Math.max(0,foodCarbs(f)+now.c-was.c));
   }else if(r.g>0){
-    f.k=r2(r.k/r.g*100); f.p=r1(r.p/r.g*100); f.f=r1(r.f/r.g*100);
+    f.k=r2(r.k/r.g*100); f.p=r1(r.p/r.g*100); f.f=r1(r.f/r.g*100); f.cb=r1((r.c||0)/r.g*100);
   }
-  if(f.dw&&fpDw>0){const t=now;f.dw=fpDw;f.k=r2(t.k/fpDw*100);f.p=r1(t.p/fpDw*100);f.f=r1(t.f/fpDw*100);}
+  if(f.dw&&fpDw>0){const t=now;f.dw=fpDw;f.k=r2(t.k/fpDw*100);f.p=r1(t.p/fpDw*100);f.f=r1(t.f/fpDw*100);f.cb=r1(t.c/fpDw*100);}
   f.parts=parts; f.partsQ=1; saveMyFoods();
 }
 function fcPickMeal(i){const f=myFoods[i]; if(!f)return; fcSel=null; fcNum=null; fcGramsManual=false; document.getElementById("fcGrams").value=""; fcPick(f.n);}
@@ -7027,11 +7130,28 @@ function mbStart(i){
 function mbCancel(){mb=null;fcSel=null;fpRows=null;document.getElementById("fcFood").value="";document.getElementById("fcGrams").value="";document.getElementById("fcSuggest").innerHTML="";aiClose();renderFoodCalc();}
 function mbTotals(){
   const el=document.getElementById("mbTot"); if(!el||!mb)return;
-  const t=sumParts(mb.rows.map(r=>partAt(r.b,r.g,r.wt)));
-  el.innerHTML=mb.rows.length?`Whole ${mb.dw>0?"dish":"meal"}: <b>${kj(t.k)} kJ</b> · ${Math.round(t.p)} g protein · ${Math.round(t.f)} g fat${t.g&&!(mb.dw>0)?` · ${Math.round(t.g)} g`:""}`
-    +(mb.dw>0?`<br>Per 100 g cooked: <b>${kj(t.k/mb.dw*100)} kJ</b> · ${r1(t.p/mb.dw*100)} g protein · ${r1(t.f/mb.dw*100)} g fat`
-      +(mb.por>0?`<br>Your ${Math.round(mb.por)} g portion: <b>${kj(t.k*mb.por/mb.dw)} kJ</b> · ${Math.round(t.p*mb.por/mb.dw)} g protein · ${Math.round(t.f*mb.por/mb.dw)} g fat`:""):""):"";
+  const ps=mb.rows.filter(r=>r.g>0||!(r.b.g>0)).map(r=>partAt(r.b,r.g,r.wt)), t=sumParts(ps);
+  el.innerHTML=mb.rows.length?`Whole ${mb.dw>0?"dish":"meal"}: <b>${kj(t.k)} kJ</b> · ${Math.round(t.p)} g protein · ${Math.round(t.f)} g fat · ${Math.round(t.c)} g carbs${t.g&&!(mb.dw>0)?` · ${Math.round(t.g)} g`:""}`
+    +(mb.dw>0?`<br>Per 100 g cooked: <b>${kj(t.k/mb.dw*100)} kJ</b> · ${r1(t.p/mb.dw*100)} g protein · ${r1(t.f/mb.dw*100)} g fat · ${r1(t.c/mb.dw*100)} g carbs`
+      +(mb.por>0?`<br>Your ${Math.round(mb.por)} g portion: <b>${kj(t.k*mb.por/mb.dw)} kJ</b> · ${Math.round(t.p*mb.por/mb.dw)} g protein · ${Math.round(t.f*mb.por/mb.dw)} g fat · ${Math.round(t.c*mb.por/mb.dw)} g carbs`:""):"")
+    +mealWarnHtml(document.getElementById("mbName")?.value||mb.name,ps):"";
 }
+/* v153: checks on a meal or dish that catch numbers that can't be right (0 g protein, an ingredient in the name that isn't in the list) */
+const MEAL_WORDS=[["rice",/\b(rice|basmati|jasmine|risotto|arborio)\b/],["pasta",/\b(pasta|spaghetti|macaroni|penne|fusilli|linguine|fettuccine|tagliatelle|lasagne|noodles?)\b/],["noodles",/\b(noodles?|pasta)\b/],
+  ["potato",/\b(potato(es)?|chips|fries|mash)\b/],["chips",/\b(chips|fries|potato(es)?)\b/],["bread",/\b(bread|toast|roll|bun|wrap|pita|tortilla)\b/],["toast",/\b(bread|toast)\b/],["wrap",/\b(wrap|tortilla)\b/],
+  ["chicken",/\bchicken\b/],["beef",/\b(beef|mince|steak|ribeye|rump|sirloin|fillet|brisket|chuck)\b/],["mince",/\bmince\b/],["steak",/\b(steak|ribeye|rump|sirloin|fillet|t-bone)\b/],["lamb",/\b(lamb|mutton)\b/],
+  ["pork",/\b(pork|bacon|ham|gammon|sausage)\b/],["bacon",/\bbacon\b/],["prawn",/\b(prawns?|shrimps?)\b/],["fish",/\b(fish|hake|salmon|tuna|snoek|kingklip|cod|trout|yellowtail)\b/],
+  ["salmon",/\bsalmon\b/],["tuna",/\btuna\b/],["egg",/\beggs?\b/],["cheese",/\b(cheese|cheddar|mozzarella|parmesan|feta|halloumi)\b/],["beans",/\bbeans?\b/],["lentil",/\blentils?\b/],["chickpea",/\bchickpeas?\b/],
+  ["avocado",/\b(avo|avocados?)\b/],["mushroom",/\bmushrooms?\b/]];
+function mealWarns(name,parts){
+  if(!parts?.length)return [];
+  const t=sumParts(parts), w=[], nm=fcFold(name||""), ing=parts.map(o=>fcFold(o.n||"")).join(" | ");
+  if(kj(t.k)>400&&t.p<1)w.push(`It has 0 g protein for ${kj(t.k)} kJ. An ingredient is probably missing its protein: tap its name in the list to type the numbers off the packet.`);
+  const miss=MEAL_WORDS.filter(([word,re])=>new RegExp("\\b"+word).test(nm)&&!re.test(ing)).map(x=>x[0]);
+  if(miss.length)w.push(`The name says ${miss.slice(0,3).join(", ")}, but no ingredient is ${miss.length>1?"those":"that"}. Add it, or change the name.`);
+  return w;
+}
+function mealWarnHtml(name,parts){return mealWarns(name,parts).map(x=>`<div class="aiconf rough" style="margin-top:6px">⚠ ${escH(x)}</div>`).join("");}
 function mbRender(){
   const box=document.getElementById("mbBox"); if(!box)return;
   if(!mb){box.innerHTML="";return;}
@@ -7039,7 +7159,7 @@ function mbRender(){
   const day=dayLabel(selKey)==="Today"?"today":dayLabel(selKey), np=mb.pend.length;
   box.innerHTML=`<div class="mbbox">
     <div class="fdhead">${mb.edit?(mb.dw?"Cook it again":"Edit meal"):"Make a meal"}</div>
-    <input id="mbName" class="calinput" style="width:100%" value="${escH(mb.name)}" placeholder="Name it, e.g. Thai curry mince and rice" oninput="mb.name=this.value">
+    <input id="mbName" class="calinput" style="width:100%" value="${escH(mb.name)}" placeholder="Name it, e.g. Thai curry mince and rice" oninput="mb.name=this.value;mbTotals()">
     <textarea id="mbPaste" class="calinput aiwhy" rows="3" style="margin-top:8px" placeholder="Paste a recipe or type the ingredients, e.g.
 500 g beef mince raw, 250 g brown rice dry, 1 tin coconut milk, 2 tbsp curry paste, pot 1400 g" oninput="mb.paste=this.value">${escH(mb.paste||"")}</textarea>
     <div class="aibtns" style="margin-top:6px"><button class="btn primary" onclick="mbReadList()">Read the list</button><button class="btn ghost" onclick="mbPhoto()">📷 Photo</button></div>
@@ -7097,7 +7217,7 @@ function mbFromParsed(x){
     if(g==null&&x.n!=null){ if(f.each)g=x.n; else {const u=fcUnitOf(f); g=u?x.n*u[0]:null;} }
     if(g!=null&&g>0){
       const wt=fcYield(f)?(x.wt||fcNative(f)):null, r=fcCalc(f,g,wt);
-      const b={n:f.n,g:f.each?g:Math.round(g),k:r2(r.k),p:r1(r.p),f:r1(r.f)};
+      const b={n:f.n,g:f.each?g:Math.round(g),k:r2(r.k),p:r1(r.p),f:r1(r.f),c:r1(r.c)};
       if(wt)b.wt=wt; if(f.ml)b.ml=true; if(f.each)b.each=true;
       return {row:{b,g:b.g,wt:b.wt||null}};
     }
@@ -7251,7 +7371,7 @@ function mbYieldWt(name,wt){return fcYieldByName(name)>0?(wt||"cooked"):null;}
 function mbAddPer100(name,g,kjv,p,f,c,wt,ml,noSave){
   const st=mbYieldWt(name,wt);
   if(!noSave&&!findFood(name)&&!isBuiltinFood(name)){
-    const food={n:name,c:"My foods",k:r2(toKcal(kjv)),p:r1(p||0),f:r1(f||0)}; if(st)food.st=st; if(ml)food.ml=true;
+    const food={n:name,c:"My foods",k:r2(toKcal(kjv)),p:r1(p||0),f:r1(f||0)}; if(c!=null)food.cb=r1(c); if(st)food.st=st; if(ml)food.ml=true;
     myFoods.unshift(food); saveMyFoods();
   }
   const m=g/100, b={n:name,g:Math.round(g),k:r2(toKcal(kjv)*m),p:r1((p||0)*m),f:r1((f||0)*m)};
@@ -7373,6 +7493,7 @@ function mbSave(log,fr){
   const name=(document.getElementById("mbName")?.value||mb.name||"").trim();
   if(!name){toast("Give the meal a name");document.getElementById("mbName")?.focus();return;}
   if(isBuiltinFood(name)){toast("That's a built-in food's name. Pick another name");return;}
+  if(myFoods.some(x=>x.n.toLowerCase()===name.toLowerCase()&&x.n.toLowerCase()!==(mb.edit||"").toLowerCase()&&!x.meal)){toast("One of your foods already has that name. Pick another name");return;}   // v153: don't overwrite a food
   if(mb.pend?.length)mbPendUseAll(true);          // v125: rows that have kJ (e.g. from a pasted table, protein missing) just go in
   if(mb.pend?.length){mbRender();document.getElementById("mbPendHead")?.scrollIntoView({block:"start",behavior:"smooth"});toast(`${mb.pend.length} ingredient${mb.pend.length>1?"s still need":" still needs"} numbers. Type them, look them up or tap ×`);return;}
   const parts=mb.rows.filter(r=>r.g>0||!(r.b.g>0)).map(r=>partAt(r.b,r.g,r.wt));
@@ -7381,8 +7502,8 @@ function mbSave(log,fr){
   if(dw&&log&&fr>0)mb.por=dw*fr;
   // v126/v128: Save & add asks how much you ate (a share, or grams), instead of logging the whole dish
   if(log&&!(fr>0)&&!(dw&&mb.por>0)){mb.ask=true;mbRender();setTimeout(()=>document.getElementById("mbAsk")?.scrollIntoView({block:"center",behavior:"smooth"}),30);return;}
-  const food=dw?{n:name,c:"My foods",meal:true,k:r2(t.k/dw*100),p:r1(t.p/dw*100),f:r1(t.f/dw*100),parts,partsQ:1,dw}
-    :{n:name,c:"My foods",each:true,meal:true,k:r2(t.k),p:r1(t.p),f:r1(t.f),parts,partsQ:1};
+  const food=dw?{n:name,c:"My foods",meal:true,k:r2(t.k/dw*100),p:r1(t.p/dw*100),f:r1(t.f/dw*100),cb:r1(t.c/dw*100),parts,partsQ:1,dw}
+    :{n:name,c:"My foods",each:true,meal:true,k:r2(t.k),p:r1(t.p),f:r1(t.f),cb:r1(t.c),parts,partsQ:1};
   const lo=name.toLowerCase(), old=mb.edit?.toLowerCase();
   // v150: renaming a meal renames it in what you already logged too, so its history follows it
   if(mb.edit&&old!==lo){Object.values(calLog).forEach(d=>(d.eat||[]).forEach(x=>{if((x.food||"").toLowerCase()===old){x.food=name;x.label=name;}}));saveCal();}
@@ -7624,17 +7745,18 @@ function lblSave(){
   const name=(document.getElementById("lblN").value||"").trim();
   const num=id=>{const v=parseFloat(document.getElementById(id)?.value);return isNaN(v)||v<0?null:v;};
   lblKeep();
-  const kJin=num("lblK"), p=num("lblP")||0, f=num("lblF")||0, c=num("lblC")||0, srv=lblRes.srv, wm=lblRes.wm;
+  const kJin=num("lblK"), p=num("lblP")||0, f=num("lblF")||0, c=num("lblC"), srv=lblRes.srv, wm=lblRes.wm;
   if(!name){toast("Give it a name");document.getElementById("lblN").focus();return;}
   if(kJin===null){toast(lblRes.whole?"Enter the kJ for the meal":"Enter the kJ per 100");return;}
   const W=lblRes.whole, m=W&&wm>0?100/wm:1;
   const food={n:name,c:"My foods",k:toKcal(kJin*m),p:r1(p*m),f:r1(f*m)};
+  if(c!=null)food.cb=r1(c*m);   // v153: the label's carbs are kept (they used to be thrown away)
   if(W&&!(wm>0)){food.each=true;food.ew=lblRes.manual?"meal":"pack";}   // a menu meal with no weight: logged as 1, ½, 2 meals
   else{if(srv>0)food.u=[r1(srv),lblRes.word||"serving"];
     if(wm>0){food.pw=r1(wm);food.pwn=lblRes.manual&&W?"meal":"pack";}
     if(lblRes.ml)food.ml=true;}
   const i=myFoods.findIndex(x=>x.n.toLowerCase()===name.toLowerCase());
-  if(i>=0)myFoods[i]=food; else myFoods.unshift(food);
+  if(i>=0){const o=myFoods[i];if(!!o.each===!!food.each)["st","y","pk","a"].forEach(k=>{if(o[k]!=null&&food[k]==null)food[k]=o[k];});myFoods[i]=food;} else myFoods.unshift(food);
   saveMyFoods(); lblClose();
   toast(`Saved ${name}`);
   if(fdPanel==="scan"){const ln=document.getElementById("lblName");if(ln)ln.value="";const fm=document.getElementById("lblFrontMsg");if(fm)fm.innerHTML="";lblFrontImg="";fdOpen("log");}
@@ -7902,7 +8024,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v152"]};
+ data:["Save & Settings","Backup your data · v153"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -7975,16 +8097,16 @@ function fdMineTog(key){fdMineOpen=fdMineOpen===key?null:key;fdAteN=10;fdRenderM
   if(fdMineOpen)setTimeout(()=>document.querySelector(`#fdMine .fitem.open`)?.scrollIntoView({block:"nearest",behavior:"smooth"}),30);}
 function fdFoodRow(f,key,logJs,sub,rmIdx,extra){
   const open=fdMineOpen===key, u=f.ml?"ml":"g", jk=escH(String(key).replace(/\\/g,"\\\\").replace(/'/g,"\\'"));
-  const carb=x=>{const c=(x.k-4*(+x.p||0)-9*(+x.f||0))/4;return c<2?0:Math.round(c*10)/10;};   // under 2 g is rounding in the kJ, not carbs
   let body="";
   if(open){
     const ln=(a,b)=>`<div class="mfrow"><span>${a}</span><b>${b}</b></div>`;
-    const nums=(m,lab)=>ln(lab,`${kj(f.k*m)} kJ · ${r1(f.p*m)} g protein · ${r1(f.f*m)} g fat · ${r1(carb(f)*m)} g carbs`);
+    const nums=(m,lab)=>ln(lab,`${kj(f.k*m)} kJ · ${r1(f.p*m)} g protein · ${r1(f.f*m)} g fat · ${r1(foodCarbs(f)*m)} g carbs`);
     body+=f.each?nums(1,"Each"):nums(1,`Per 100 ${u}`);
     if(!f.each&&f.u?.[0])body+=nums(f.u[0]/100,`1 ${escH(f.u[1]||"serving")} = ${f.u[0]} ${u}`);
     if(f.dw)body+=ln("Whole dish",`${f.dw} g cooked`);
     if(f.parts?.length)body+=ln(f.dw?"Made of<br><small>whole dish</small>":"Made of",f.parts.map(o=>`${escH(o.n)}${o.g>0?` <span class="mfamt">${o.each?`× ${r1(o.g)}`:`${Math.round(o.g)} ${partUnit(o)}`}${o.wt?" "+o.wt:""}</span>`:""}`).join("<br>"));
     if(f.stock)body+=ln("App's numbers",`${kj(f.stock.k)} kJ · ${f.stock.p} g protein · ${f.stock.f} g fat`);
+    if(f.parts?.length)body+=mealWarnHtml(f.n,f.parts);
     body=`<div class="mfdet">${body}<div class="mfbtns"><button class="fdlog" onclick="event.stopPropagation();${logJs}">Log it</button>${extra||""}${rmIdx!=null?`<button class="btn" onclick="event.stopPropagation();rmMyFood(${rmIdx})">Remove</button>`:""}</div>${fdAteHtml(f)}</div>`;
   }
   return `<div class="fitem mfit${open?" open":""}" onclick="fdMineTog('${jk}')"><div class="fi-info"><div class="fi-n">${escH(f.n)} <span class="mfchev">${open?"▴":"▾"}</span></div>${open?"":`<div class="fi-m2">${sub}</div>`}</div>${body}</div>`;
@@ -7999,19 +8121,20 @@ function fdRenderMine(){
   const lj=n=>`fdLogBuiltin('${escH(n.replace(/\\/g,"\\\\").replace(/'/g,"\\'"))}')`;
   const per=b=>`${b.each?`each · ${kj(b.k)} kJ`:`per 100 ${b.ml?"ml":"g"} · ${kj(b.k)} kJ`} · ${b.p} g protein · ${b.f} g fat`;
   const fs=myFoods.map((f,i)=>[f,i]).filter(([f])=>!f.meal&&hit(f));
-  let h=fs.length?fs.map(([f,i])=>fdFoodRow(f,"m:"+f.n,`fdLogFood(${i})`,`${f.each?`each · ${kj(f.k)} kJ`:`per 100 ${f.ml?"ml":"g"} · ${kj(f.k)} kJ${f.u?` · 1 = ${f.u[0]} ${f.ml?"ml":"g"}`:""}`} · ${f.p} g protein · ${f.f} g fat`,i)).join("")
+  const ed=js=>`<button class="btn" onclick="event.stopPropagation();${js};fdEditNums()">✎ Edit numbers</button>`;   // v153: straight from the card
+  let h=fs.length?fs.map(([f,i])=>fdFoodRow(f,"m:"+f.n,`fdLogFood(${i})`,`${f.each?`each · ${kj(f.k)} kJ`:`per 100 ${f.ml?"ml":"g"} · ${kj(f.k)} kJ${f.u?` · 1 = ${f.u[0]} ${f.ml?"ml":"g"}`:""}`} · ${f.p} g protein · ${f.f} g fat`,i,ed(`fdLogFood(${i})`))).join("")
     :`<div class="addhint">${q?"None of your saved foods match that.":"No saved foods yet. Scan a label or look a food up with Claude and it's saved here."}</div>`;
   const bs=Object.keys(foodFix).map(builtinOf).filter(b=>b&&b.stock&&hit(b));
-  if(bs.length)h+=`<div class="fdhead">Built-in foods you changed</div>`+bs.map(b=>fdFoodRow(b,"b:"+b.n,lj(b.n),`${per(b)} · app's: ${kj(b.stock.k)} kJ`)).join("");
+  if(bs.length)h+=`<div class="fdhead">Built-in foods you changed</div>`+bs.map(b=>fdFoodRow(b,"b:"+b.n,lj(b.n),`${per(b)} · app's: ${kj(b.stock.k)} kJ`,null,ed(lj(b.n)))).join("");
   // v146: built-in foods you've logged, newest first, and when searching, every other food the Log food box would find
   const shown=new Set(fs.map(([f])=>f.n).concat(bs.map(b=>b.n)));
   const lg=fdLoggedBuiltins().filter(o=>!shown.has(o.b.n)&&hit(o.b));
   lg.forEach(o=>shown.add(o.b.n));
-  if(lg.length)h+=`<div class="fdhead">Foods you've logged · came with the app</div>`+lg.map(o=>fdFoodRow(o.b,"b:"+o.b.n,lj(o.b.n),`${per(o.b)} · last ${o.last===todayKey()?"today":dayLabel(o.last)}`)).join("");
+  if(lg.length)h+=`<div class="fdhead">Foods you've logged · came with the app</div>`+lg.map(o=>fdFoodRow(o.b,"b:"+o.b.n,lj(o.b.n),`${per(o.b)} · last ${o.last===todayKey()?"today":dayLabel(o.last)}`,null,ed(lj(o.b.n)))).join("");
   if(words.length){
     const more=FOODS.concat(DRINKS,partFoods()).filter(b=>!shown.has(b.n)).map(b=>({b,s:fcScore(b,words)})).filter(x=>x.s>=0)
       .sort((a,b)=>b.s-a.s||a.b.n.length-b.b.n.length).slice(0,12).map(x=>x.b);
-    if(more.length)h+=`<div class="fdhead">More foods you can log</div>`+more.map(b=>fdFoodRow(b,"b:"+b.n,lj(b.n),per(b))).join("");
+    if(more.length)h+=`<div class="fdhead">More foods you can log</div>`+more.map(b=>fdFoodRow(b,"b:"+b.n,lj(b.n),per(b),null,b.c==="My foods"?"":ed(lj(b.n)))).join("");
   }
   if(q&&!fs.length&&h.includes("fdhead"))h=h.replace(/^<div class="addhint">.*?<\/div>/,"");
   ml.innerHTML=h;
@@ -8046,7 +8169,7 @@ function fdAteHtml(f){
   const mac=(p,fa,c)=>`${Math.round(+p||0)} g protein · ${Math.round(+fa||0)} g fat · ${Math.round(Math.max(0,+c||0))} g carbs`;
   const sum=k=>L.reduce((t,a)=>t+(+a[k]||0),0), n=L.length, days=new Set(L.map(a=>a.k)).size;
   const gL=L.filter(a=>!a.each), g=gL.reduce((t,a)=>t+a.g,0);
-  const T=`<div class="mfate-sum"><div>${n>1?`<b>${n} times</b>${days<n?` on ${days} days`:""} · since ${L[n-1].k===todayKey()?"today":dayLabel(L[n-1].k)}`:"<b>Once</b>"}</div>
+  const T=`<div class="mfate-sum"><div>${n>1?`<b>${n} times</b>${days<n?` on ${days} day${days>1?"s":""}`:""} · since ${L[n-1].k===todayKey()?"today":dayLabel(L[n-1].k)}`:"<b>Once</b>"}</div>
     ${n>1?`<div class="mfrow"><span>Total</span><b>${g?`${Math.round(g)} ${u} · `:""}${kj(sum("kc"))} kJ<br><small>${mac(sum("p"),sum("f"),sum("c"))}</small></b></div>`:""}
     ${n>1?`<div class="mfrow"><span>Average each time</span><b>${gL.length===n?`${Math.round(g/n)} ${u} · `:""}${kj(sum("kc")/n)} kJ<br><small>${mac(sum("p")/n,sum("f")/n,sum("c")/n)}</small></b></div>`:""}</div>`;
   const rows=L.slice(0,fdAteN).map(a=>`<button class="mfate-row" onclick="fdAteGo(event,'${a.k}')"><div><b>${a.k===todayKey()?"Today":dayLabel(a.k)}</b> · ${amt(a)}${a.in?` <span class="mfin">in ${escH(a.in)}</span>`:""}<small>${mac(a.p,a.f,a.c)}</small></div><span>${kj(a.kc)} kJ ›</span></button>`).join("");
@@ -8059,7 +8182,9 @@ function fdAteHtml(f){
 function fdPartProtein(o){
   if(+o.p>0||!(o.g>0)||o.each)return false;
   const words=fcFold(String(o.n).replace(/\([^)]*\)/g," ")).split(/[^a-z0-9%]+/).filter(w=>w&&!FC_STOP.has(w)); if(!words.length)return false;
-  const pick=ws=>allFoods().filter(b=>!b.parts?.length&&!b.each).map(b=>({b,s:fcScore(b,ws)})).filter(x=>x.s>=0)
+  // v153: only a food whose kJ per 100 g is close to the ingredient's (within 35%) counts as the same food
+  const k100=+o.k>0?o.k/o.g*100:0, close=b=>!k100||(b.k>0&&Math.abs(b.k/k100-1)<=0.35);
+  const pick=ws=>allFoods().filter(b=>!b.parts?.length&&!b.each&&close(b)).map(b=>({b,s:fcScore(b,ws)})).filter(x=>x.s>=0)
     .sort((a,b)=>b.s-a.s||a.b.n.length-b.b.n.length)[0]?.b;
   const m=pick(words)||(words.length>2?pick(words.slice(-2)):null);
   if(!m||!(+m.p>0))return false;
@@ -8080,12 +8205,39 @@ function fdFixZeroProtein(){
     x.p=r1(f.p*x.g/100); if(x.unit)x.unit.p=x.p/(x.q||1); c++;}));
   if(m)saveMyFoods(); if(c)saveCal();
 }
+/* v153: on load (and after an import), bring older saved foods and logged items up to the one carbs rule.
+   Real carbs that were dropped are put back where the numbers prove it's the same food; nothing is deleted. */
+function foodRepair(){
+  let mf=0, lc=0;
+  const fill=o=>{if(o&&o.c==null&&o.n&&o.k!=null&&+o.k>=0){o.c=r1(partCarbsOf(o));return true;}return false;};
+  // 1. every ingredient gets carbs: from the food it names, else worked out
+  myFoods.forEach(f=>(f.parts||[]).forEach(o=>{if(fill(o))mf++;}));
+  Object.values(calLog).forEach(d=>(d.eat||[]).forEach(x=>(x.parts||[]).forEach(o=>{if(fill(o))lc++;})));
+  // 2. a saved food without carbs takes Claude's (or a label's) carbs from a logged item with the same numbers
+  const near=(a,b)=>Math.abs(a-b)<=0.08*Math.max(a,b)+0.003;
+  const same=(f,x)=>f.k>0&&+x.kcal>0&&near((+f.p||0)/f.k,(+x.p||0)/x.kcal)&&near((+f.f||0)/f.k,(+x.f||0)/x.kcal);
+  const keys=Object.keys(calLog).sort().reverse();
+  myFoods.forEach(f=>{if(f.cb!=null)return;
+    for(const k of keys){const x=(calLog[k].eat||[]).slice().reverse().find(x=>x.c!=null&&(x.food===f.n||(!x.food&&x.label===f.n))&&same(f,x));
+      if(x){f.cb=r2(x.c*f.k/x.kcal);mf++;break;}}});
+  // 3. a saved meal or dish with no logged carbs gets them from its ingredients
+  myFoods.forEach(f=>{if(f.cb!=null||!f.parts?.length)return;const t=sumParts(f.parts);if(t.k>0){f.cb=r2(t.c*f.k/t.k);mf++;}});
+  // 4. a logged item without carbs: from its ingredients, or from its food when the numbers match
+  Object.values(calLog).forEach(d=>(d.eat||[]).forEach(x=>{if(x.c!=null||!(+x.kcal>0))return;
+    let c=null;
+    if(x.parts?.length){const t=sumParts(x.parts);if(t.k>0)c=t.c*x.kcal/t.k;}
+    else{const f=x.food&&findFood(x.food);if(f&&(f.cb!=null||f.abv>0)&&same(f,x))c=foodCarbs(f)*x.kcal/f.k;}
+    if(c!=null){x.c=r1(c);if(x.unit)x.unit.c=x.c/(x.q||1);lc++;}}));
+  if(mf)saveMyFoods(); if(lc)saveCal();
+  return {foods:mf,items:lc};
+}
 function fdLoggedBuiltins(){
   const mine=new Set(myFoods.map(f=>f.n)), seen=new Map();
   for(const k of Object.keys(calLog).sort().reverse())for(const x of (calLog[k].eat||[])){
     const b=x.food&&builtinOf(x.food); if(!b||mine.has(b.n)||seen.has(b.n))continue; seen.set(b.n,{b,last:k});}
   return [...seen.values()];
 }
+function fdEditNums(){if(!fcSel)return;fcEditStart();setTimeout(()=>document.getElementById("fcEdit")?.scrollIntoView({block:"start",behavior:"smooth"}),60);}
 function fdLogBuiltin(n){fdOpen("log");fcSel=null;fcNum=null;fcGramsManual=false;document.getElementById("fcGrams").value="";fcPick(n);
   document.getElementById("fcalcBox")?.scrollIntoView({block:"start"});}
 /* v142: Weigh in screen: range chips, chart with kg and date axes, tap or drag the chart to read a date, weigh-ins folded away */
@@ -8675,6 +8827,7 @@ loadCal();
 loadMyFoods();
 fdFixZeroProtein();
 loadFoodFix();
+foodRepair();
 loadAi();
 loadProgramState();
 loadPlanMeta();
