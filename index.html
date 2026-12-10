@@ -7901,7 +7901,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v150"]};
+ data:["Save & Settings","Backup your data · v151"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -8052,6 +8052,15 @@ function fdAteHtml(f){
   return `<div class="fdhead mfate">Every time you ate it</div>${T}<div class="mfate-list">${rows}</div>`
     +(n>fdAteN?`<button class="btn mfate-more" onclick="fdAteMore(event)">Show ${Math.min(20,n-fdAteN)} more${n-fdAteN>20?` of ${n-fdAteN}`:""}</button>`:"")
     +`<div class="fdlead" style="margin-top:6px">Tap a day to open it in Log food.</div>`;
+}
+// v151: a dish saved or logged with 0 g protein while its ingredients have protein (e.g. Creamy Cajun Prawn with Rice) gets the ingredients' protein
+function fdFixZeroProtein(){
+  let m=0,c=0;
+  myFoods.forEach(f=>{if(+f.p||!f.parts?.length)return;const t=sumParts(f.parts);if(!(t.p>0&&t.k>0))return;
+    f.p=r1(t.p*f.k/t.k);m++;});
+  Object.values(calLog).forEach(d=>(d.eat||[]).forEach(x=>{if(+x.p||!x.parts?.length)return;const t=sumParts(x.parts);if(!(t.p>0&&t.k>0))return;
+    x.p=r1(t.p*(+x.kcal||t.k)/t.k);if(x.unit)x.unit.p=x.p/(x.q||1);c++;}));
+  if(m)saveMyFoods(); if(c)saveCal();
 }
 function fdLoggedBuiltins(){
   const mine=new Set(myFoods.map(f=>f.n)), seen=new Map();
@@ -8646,6 +8655,7 @@ load();
 loadFood();
 loadCal();
 loadMyFoods();
+fdFixZeroProtein();
 loadFoodFix();
 loadAi();
 loadProgramState();
