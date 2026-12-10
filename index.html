@@ -839,6 +839,10 @@
   .mfchev{color:var(--dim);font-size:11px;font-weight:600}
   .mfdet{flex:1 0 100%;margin-top:4px;font-size:13px}
   .mfrow{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}.mfrow span{color:var(--dim);flex:0 0 auto}.mfrow b{font-weight:600;text-align:right}
+  .mfate{margin:16px 0 6px}.mfate-sum{font-size:13px}.mfate-sum>div:first-child{margin-bottom:4px}.mfate-sum small{display:block;font-weight:400;color:var(--dim);font-size:12px}
+  .mfate-list{margin-top:8px}.mfate-row{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:8px 0;color:var(--txt);font:inherit;font-size:13px;cursor:pointer}
+  .mfate-row small{display:block;color:var(--dim);font-size:12px;margin-top:2px}.mfate-row>span{flex:0 0 auto;font-weight:600;color:var(--accent2)}.mfin{color:var(--dim)}
+  .mfate-more{width:100%;margin-top:6px;padding:9px}
   .mfbtns{display:flex;gap:8px;margin-top:8px}.mfbtns .fdlog{flex:1;padding:10px;font-size:14px}.mfbtns .btn{flex:0 0 auto;padding:9px 14px}
   .fi-info{flex:1;min-width:0}
   .fi-n{font-size:13.5px;font-weight:700}
@@ -7895,7 +7899,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v148"]};
+ data:["Save & Settings","Backup your data · v149"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -7964,9 +7968,9 @@ function fdLogFood(i){const f=myFoods[i];if(!f)return;fdOpen("log");fcSel=null;f
   document.getElementById("fcalcBox")?.scrollIntoView({block:"start"});}
 /* v147: tapping a food on My foods opens it to show its numbers, with a Log button; one open at a time */
 let fdMineOpen=null;
-function fdMineTog(key){fdMineOpen=fdMineOpen===key?null:key;fdRenderMine();
-  if(fdMineOpen)setTimeout(()=>document.querySelector(`#mfList .fitem.open`)?.scrollIntoView({block:"nearest",behavior:"smooth"}),30);}
-function fdFoodRow(f,key,logJs,sub,rmIdx){
+function fdMineTog(key){fdMineOpen=fdMineOpen===key?null:key;fdAteN=10;fdRenderMine();
+  if(fdMineOpen)setTimeout(()=>document.querySelector(`#fdMine .fitem.open`)?.scrollIntoView({block:"nearest",behavior:"smooth"}),30);}
+function fdFoodRow(f,key,logJs,sub,rmIdx,extra){
   const open=fdMineOpen===key, u=f.ml?"ml":"g", jk=escH(String(key).replace(/\\/g,"\\\\").replace(/'/g,"\\'"));
   const carb=x=>{const c=(x.k-4*(+x.p||0)-9*(+x.f||0))/4;return c<2?0:Math.round(c*10)/10;};   // under 2 g is rounding in the kJ, not carbs
   let body="";
@@ -7978,9 +7982,7 @@ function fdFoodRow(f,key,logJs,sub,rmIdx){
     if(f.dw)body+=ln("Whole dish",`${f.dw} g cooked`);
     if(f.parts?.length)body+=ln("Made of",escH(f.parts.map(o=>o.n).join(", ")));
     if(f.stock)body+=ln("App's numbers",`${kj(f.stock.k)} kJ · ${f.stock.p} g protein · ${f.stock.f} g fat`);
-    const le=fcLastEntry(f.n), lk=le&&Object.keys(calLog).find(k=>(calLog[k].eat||[]).includes(le));
-    body+=ln("Last logged",le?`${lk===todayKey()?"today":dayLabel(lk)} · ${Math.round(le.g)} ${u}`:"not yet");
-    body=`<div class="mfdet">${body}<div class="mfbtns"><button class="fdlog" onclick="event.stopPropagation();${logJs}">Log it</button>${rmIdx!=null?`<button class="btn" onclick="event.stopPropagation();rmMyFood(${rmIdx})">Remove</button>`:""}</div></div>`;
+    body=`<div class="mfdet">${body}<div class="mfbtns"><button class="fdlog" onclick="event.stopPropagation();${logJs}">Log it</button>${extra||""}${rmIdx!=null?`<button class="btn" onclick="event.stopPropagation();rmMyFood(${rmIdx})">Remove</button>`:""}</div>${fdAteHtml(f)}</div>`;
   }
   return `<div class="fitem mfit${open?" open":""}" onclick="fdMineTog('${jk}')"><div class="fi-info"><div class="fi-n">${escH(f.n)} <span class="mfchev">${open?"▴":"▾"}</span></div>${open?"":`<div class="fi-m2">${sub}</div>`}</div>${body}</div>`;
 }
@@ -7988,7 +7990,7 @@ function fdRenderMine(){
   const ml=document.getElementById("mfList"); if(!ml)return;
   const q=(document.getElementById("fdMineQ")?.value||"").trim().toLowerCase();
   const ms=myFoods.map((f,i)=>[f,i]).filter(([f])=>f.meal&&(!q||f.n.toLowerCase().includes(q))), mm=document.getElementById("mfMeals");
-  if(mm)mm.innerHTML=ms.length?`<div class="fdhead">Meals & dishes · tap one to change it</div>`+ms.map(([f,i])=>`<div class="fitem"><div class="fi-info" onclick="mbStart(${i})" style="cursor:pointer"><div class="fi-n">${escH(f.n)} <span style="color:var(--accent2);font-weight:600;font-size:12px">✎</span></div><div class="fi-m2">${f.parts?.length||0} ingredient${f.parts?.length===1?"":"s"} · ${fdKjOf(f)}</div></div><button class="fdlog" onclick="fdLogMeal(${i})">Log</button></div>`).join("")+`<div style="height:14px"></div>`:"";
+  if(mm)mm.innerHTML=ms.length?`<div class="fdhead">Meals & dishes · tap one to see it</div>`+ms.map(([f,i])=>fdFoodRow(f,"meal:"+f.n,`fdLogMeal(${i})`,`${f.parts?.length||0} ingredient${f.parts?.length===1?"":"s"} · ${fdKjOf(f)}`,null,`<button class="btn" onclick="event.stopPropagation();mbStart(${i})">✎ Change it</button>`)).join("")+`<div style="height:14px"></div>`:"";
   const qa=q?fcParse(q).q:"", words=qa.split(" ").filter(w=>w&&!FC_STOP.has(w));
   const hit=b=>!q||b.n.toLowerCase().includes(q)||(words.length&&fcScore(b,words)>=0);
   const lj=n=>`fdLogBuiltin('${escH(n.replace(/\\/g,"\\\\").replace(/'/g,"\\'"))}')`;
@@ -8010,6 +8012,35 @@ function fdRenderMine(){
   }
   if(q&&!fs.length&&h.includes("fdhead"))h=h.replace(/^<div class="addhint">.*?<\/div>/,"");
   ml.innerHTML=h;
+}
+/* v149: "Every time you ate it" on a food's open card: each logged entry newest first (also as an ingredient of a dish), with totals; tap one to open that day */
+let fdAteN=10;
+function fdAteList(f){
+  const tgt=fcFold(f.n), nm=n=>fcFold(FOOD_RENAMED[n]||n||""), out=[];
+  for(const k of Object.keys(calLog).sort().reverse()){const e=calLog[k].eat||[];
+    for(let i=e.length-1;i>=0;i--){const x=e[i];
+      if(nm(x.food||x.label)===tgt){const q=x.q||1;out.push({k,g:+x.g||0,q,wt:x.wt,ml:x.ml,each:!(x.g>0),kc:+x.kcal||0,p:x.p,f:x.f,c:entryCarbs(x)});continue;}
+      for(const o of (x.parts||[]))if(nm(o.n)===tgt)out.push({k,g:+o.g||0,q:1,wt:o.wt,ml:x.ml,each:!!o.each||!(o.g>0),kc:+o.k||0,p:o.p,f:o.f,
+        c:o.c!=null?+o.c:entryCarbs({kcal:o.k,p:o.p,f:o.f}),in:x.food||x.label||"a dish"});
+    }}
+  return out;
+}
+function fdAteMore(e){e.stopPropagation();fdAteN+=20;fdRenderMine();}
+function fdAteGo(e,k){e.stopPropagation();selKey=k;fdOpen("log");}
+function fdAteHtml(f){
+  const L=fdAteList(f), u=f.ml?"ml":"g";
+  if(!L.length)return `<div class="fdhead mfate">Every time you ate it</div><div class="fdlead">Not logged yet.</div>`;
+  const amt=a=>a.each?(f.each||a.q>1?`${a.q} each`:"1 serving"):`${a.q>1&&!a.in?`${a.q} × `:""}${Math.round(a.q>1&&!a.in?a.g/a.q:a.g)} ${u}${a.q>1&&!a.in?` = ${Math.round(a.g)} ${u}`:""}${a.wt?" weighed "+a.wt:""}`;
+  const mac=(p,fa,c)=>`${Math.round(+p||0)} g protein · ${Math.round(+fa||0)} g fat · ${Math.round(Math.max(0,+c||0))} g carbs`;
+  const sum=k=>L.reduce((t,a)=>t+(+a[k]||0),0), n=L.length, days=new Set(L.map(a=>a.k)).size;
+  const gL=L.filter(a=>!a.each), g=gL.reduce((t,a)=>t+a.g,0);
+  const T=`<div class="mfate-sum"><div>${n>1?`<b>${n} times</b>${days<n?` on ${days} days`:""} · since ${L[n-1].k===todayKey()?"today":dayLabel(L[n-1].k)}`:"<b>Once</b>"}</div>
+    ${n>1?`<div class="mfrow"><span>Total</span><b>${g?`${Math.round(g)} ${u} · `:""}${kj(sum("kc"))} kJ<br><small>${mac(sum("p"),sum("f"),sum("c"))}</small></b></div>`:""}
+    ${n>1?`<div class="mfrow"><span>Average each time</span><b>${gL.length===n?`${Math.round(g/n)} ${u} · `:""}${kj(sum("kc")/n)} kJ<br><small>${mac(sum("p")/n,sum("f")/n,sum("c")/n)}</small></b></div>`:""}</div>`;
+  const rows=L.slice(0,fdAteN).map(a=>`<button class="mfate-row" onclick="fdAteGo(event,'${a.k}')"><div><b>${a.k===todayKey()?"Today":dayLabel(a.k)}</b> · ${amt(a)}${a.in?` <span class="mfin">in ${escH(a.in)}</span>`:""}<small>${mac(a.p,a.f,a.c)}</small></div><span>${kj(a.kc)} kJ ›</span></button>`).join("");
+  return `<div class="fdhead mfate">Every time you ate it</div>${T}<div class="mfate-list">${rows}</div>`
+    +(n>fdAteN?`<button class="btn mfate-more" onclick="fdAteMore(event)">Show ${Math.min(20,n-fdAteN)} more${n-fdAteN>20?` of ${n-fdAteN}`:""}</button>`:"")
+    +`<div class="fdlead" style="margin-top:6px">Tap a day to open it in Log food.</div>`;
 }
 function fdLoggedBuiltins(){
   const mine=new Set(myFoods.map(f=>f.n)), seen=new Map();
