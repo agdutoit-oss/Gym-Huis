@@ -7383,6 +7383,8 @@ function mbSave(log,fr){
   const food=dw?{n:name,c:"My foods",meal:true,k:r2(t.k/dw*100),p:r1(t.p/dw*100),f:r1(t.f/dw*100),parts,partsQ:1,dw}
     :{n:name,c:"My foods",each:true,meal:true,k:r2(t.k),p:r1(t.p),f:r1(t.f),parts,partsQ:1};
   const lo=name.toLowerCase(), old=mb.edit?.toLowerCase();
+  // v150: renaming a meal renames it in what you already logged too, so its history follows it
+  if(mb.edit&&old!==lo){Object.values(calLog).forEach(d=>(d.eat||[]).forEach(x=>{if((x.food||"").toLowerCase()===old){x.food=name;x.label=name;}}));saveCal();}
   myFoods=myFoods.filter(x=>{const n=x.n.toLowerCase();return n!==lo&&n!==old;});
   const saved=fcWeighable(food); myFoods.unshift(saved); saveMyFoods();
   if(log&&dw){
@@ -7899,7 +7901,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v149"]};
+ data:["Save & Settings","Backup your data · v150"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -8015,11 +8017,20 @@ function fdRenderMine(){
 }
 /* v149: "Every time you ate it" on a food's open card: each logged entry newest first (also as an ingredient of a dish), with totals; tap one to open that day */
 let fdAteN=10;
+// a name folded for matching: case, accents, brackets with a size, punctuation and plural s don't count
+function fdAteKey(n){return fcFold(FOOD_RENAMED[n]||n||"").replace(/\((\d[^)]*|[^)]*\d\s*(g|ml|kg)[^)]*)\)/g," ").replace(/[^a-z0-9%]+/g," ").trim().split(" ").map(w=>w.length>3&&/[^s]s$/.test(w)?w.slice(0,-1):w).join(" ");}
+// v150: a dish logged before it was renamed (or a Claude dish later saved as a meal) is found by its ingredients
+function fdSameParts(a,b){
+  if(!a?.length||!b?.length||a.length<2||b.length<2)return false;
+  const A=new Set(a.map(o=>fdAteKey(o.n))), B=new Set(b.map(o=>fdAteKey(o.n))); let n=0; A.forEach(x=>{if(B.has(x))n++;});
+  return n>=2&&n/(A.size+B.size-n)>=0.6;
+}
 function fdAteList(f){
-  const tgt=fcFold(f.n), nm=n=>fcFold(FOOD_RENAMED[n]||n||""), out=[];
+  const tgt=fdAteKey(f.n), nm=fdAteKey, out=[];
+  const other=new Set(myFoods.filter(m=>m!==f&&m.n!==f.n).map(m=>fdAteKey(m.n)));
   for(const k of Object.keys(calLog).sort().reverse()){const e=calLog[k].eat||[];
-    for(let i=e.length-1;i>=0;i--){const x=e[i];
-      if(nm(x.food||x.label)===tgt){const q=x.q||1;out.push({k,g:+x.g||0,q,wt:x.wt,ml:x.ml,each:!(x.g>0),kc:+x.kcal||0,p:x.p,f:x.f,c:entryCarbs(x)});continue;}
+    for(let i=e.length-1;i>=0;i--){const x=e[i], xn=nm(x.food||x.label);
+      if(xn===tgt||(f.parts?.length&&!other.has(xn)&&fdSameParts(f.parts,x.parts))){const q=x.q||1;out.push({k,g:+x.g||0,q,share:x.share,wt:x.wt,ml:x.ml,each:!(x.g>0),kc:+x.kcal||0,p:x.p,f:x.f,c:entryCarbs(x)});continue;}
       for(const o of (x.parts||[]))if(nm(o.n)===tgt)out.push({k,g:+o.g||0,q:1,wt:o.wt,ml:x.ml,each:!!o.each||!(o.g>0),kc:+o.k||0,p:o.p,f:o.f,
         c:o.c!=null?+o.c:entryCarbs({kcal:o.k,p:o.p,f:o.f}),in:x.food||x.label||"a dish"});
     }}
@@ -8030,7 +8041,7 @@ function fdAteGo(e,k){e.stopPropagation();selKey=k;fdOpen("log");}
 function fdAteHtml(f){
   const L=fdAteList(f), u=f.ml?"ml":"g";
   if(!L.length)return `<div class="fdhead mfate">Every time you ate it</div><div class="fdlead">Not logged yet.</div>`;
-  const amt=a=>a.each?(f.each||a.q>1?`${a.q} each`:"1 serving"):`${a.q>1&&!a.in?`${a.q} × `:""}${Math.round(a.q>1&&!a.in?a.g/a.q:a.g)} ${u}${a.q>1&&!a.in?` = ${Math.round(a.g)} ${u}`:""}${a.wt?" weighed "+a.wt:""}`;
+  const amt=a=>a.share?mbFracTxt(a.share):a.each?(f.meal?`${a.q} serving${a.q>1?"s":""}`:f.each||a.q>1?`${a.q} each`:"1 serving"):`${a.q>1&&!a.in?`${a.q} × `:""}${Math.round(a.q>1&&!a.in?a.g/a.q:a.g)} ${u}${a.q>1&&!a.in?` = ${Math.round(a.g)} ${u}`:""}${a.wt?" weighed "+a.wt:""}`;
   const mac=(p,fa,c)=>`${Math.round(+p||0)} g protein · ${Math.round(+fa||0)} g fat · ${Math.round(Math.max(0,+c||0))} g carbs`;
   const sum=k=>L.reduce((t,a)=>t+(+a[k]||0),0), n=L.length, days=new Set(L.map(a=>a.k)).size;
   const gL=L.filter(a=>!a.each), g=gL.reduce((t,a)=>t+a.g,0);
