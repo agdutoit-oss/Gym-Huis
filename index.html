@@ -5548,6 +5548,7 @@ function calEditHtml(x,i){
       :dish?`<div class="cehint">Only this entry changes. To change the saved meal itself, open it in My foods and tap ✎ Change it.</div>`
       :`<label class="calchk"><input type="checkbox" id="ceRem" checked onchange="calEditHint()"> Use these numbers next time too</label>`}
     <div class="aibtns"><button class="btn primary" onclick="calEditSave(${i})">Save</button><button class="btn ghost" onclick="calEdit(-1)">Cancel</button></div>
+    ${x.ai||x.aiLog||x.parts?.length?`<div id="ceAsk"><button class="aino" onclick="ceAskOpen(${i})">✨ Something wrong? Tell Claude</button></div>`:""}
     ${x.aiLog?`<div id="ceHow"><button class="aino" onclick="aiLogShow(${x.aiLog})">How Claude worked this out</button></div>`:""}
   </div></div>`;
 }
@@ -5632,6 +5633,71 @@ function calEditSave(i){
     else if(findFood(name)) x.food=name; else delete x.food;
   }
   calEditIdx=-1; saveCal(); renderCal(); toast("Saved");
+}
+/* v154: tell Claude what's wrong with something already logged (split the sour cream from the potato) */
+let ceAskRes=null;
+function ceAskOpen(i){
+  const el=document.getElementById("ceAsk"); if(!el)return;
+  if(!aiKey){el.innerHTML=`<div class="aisrc">Add your Claude API key in Settings first.</div>`;return;}
+  el.innerHTML=`<textarea id="ceWhy" class="calinput aiwhy" rows="3" placeholder="e.g. Split the sour cream from the potato. Or: the steak was 300 g cooked, not 400 g."></textarea>
+    <div class="aibtns"><button class="btn primary" onclick="ceAskRun(${i})">Ask Claude</button><button class="btn ghost" onclick="ceAskClose(${i})">Never mind</button></div>`;
+  document.getElementById("ceWhy").focus();
+}
+function ceAskClose(i){ceAskRes=null;const el=document.getElementById("ceAsk");if(el)el.innerHTML=`<button class="aino" onclick="ceAskOpen(${i})">✨ Something wrong? Tell Claude</button>`;}
+async function ceAskRun(i){
+  const x=calDay(selKey).eat[i], el=document.getElementById("ceAsk"); if(!x||!el||aiBusy)return;
+  const why=(document.getElementById("ceWhy")?.value||"").trim();
+  if(!why){toast("Say what looks wrong");return;}
+  const rec=x.aiLog?aiLogGet().find(r=>r.id===x.aiLog):null, q=x.q||1, name=x.label||x.food||"Food";
+  const query=rec?.q||`${name}${x.g?` (${x.g} ${calEditUnit(x)})`:""}`;
+  const prev={query,source:rec?.src||"",working:rec?.work||[],items:[{name,count:q,kcal:+x.kcal||0,grams:+x.g||0,protein_g:+x.p||0,fat_g:+x.f||0,carbs_g:entryCarbs(x),parts:x.parts||[]}]};
+  aiBusy=true;
+  el.innerHTML=`<div class="aiwait"><span class="aispin"></span>Asking Claude…</div>`;
+  try{
+    const res=await aiLookup(query,prev,why);
+    ceAskRes={i,x,res,was:+x.kcal||0}; ceAskDraw();
+  }catch(e){
+    el.innerHTML=`<div class="aierr">${escH(e.message||"Something went wrong.")}</div><div class="aibtns"><button class="btn ghost" onclick="ceAskOpen(${i})">Try again</button><button class="btn ghost" onclick="ceAskClose(${i})">Never mind</button></div>`;
+  }finally{aiBusy=false;}
+}
+function ceAskKeep(){const r=ceAskRes;if(!r)return false;const fd=findFood(r.x.food);return r.res.items.length>1||!isBuiltinFood(r.x.food)&&!(fd&&fd.meal);}
+function ceAskDraw(){
+  const r=ceAskRes, el=document.getElementById("ceAsk"); if(!r||!el)return;
+  const its=r.res.items, tot=its.reduce((t,o)=>t+o.kcal,0), one=its.length===1;
+  el.innerHTML=`<div class="aibox" style="margin-top:10px">
+    <div class="aihead"><span>✨ Claude's fix</span><b>${kj(tot)} kJ</b></div>
+    <div class="aisrc">Was ${kj(r.was)} kJ.</div>
+    ${its.map(o=>`<div class="aiitem"><div><div class="fi-n">${escH(one?(r.x.label||o.name):o.name)}</div><div class="fi-m2">${o.grams>0?`${o.grams} ${isDrinkName(o.name)?"ml":"g"} · `:o.count>1?`${o.count} × · `:""}${aiMacros(o)}</div></div><div class="aik">${kj(o.kcal)}</div></div>${partsHtml(o.parts)}${mealWarnHtml(o.name,o.parts)}`).join("")}
+    ${r.res.working?.length?`<div class="aiwork">${r.res.working.map(w=>`<div>${escH(w)}</div>`).join("")}</div>`:""}
+    ${r.res.source?`<div class="aisrc">${escH(r.res.source)}</div>`:""}
+    ${r.res.fixes?.length?`<div class="aiconf adjusted">✓ Fixed a unit slip: ${r.res.fixes.map(escH).join("; ")}.</div>`:""}
+    ${r.res.warn?`<div class="aiconf rough">⚠ ${escH(r.res.warn)}</div>`:""}
+    ${one?"":`<div class="aisrc">This becomes ${its.length} separate entries.</div>`}
+    ${ceAskKeep()?`<label class="calchk"><input type="checkbox" id="ceAskRem" checked> Use these numbers next time too</label>`:""}
+    <div class="aibtns"><button class="btn primary" onclick="ceAskUse()">Use this</button><button class="btn ghost" onclick="ceAskClose(${r.i})">Keep what I had</button></div>
+    <button class="aino" onclick="ceAskOpen(${r.i})">Still wrong? Tell Claude again</button>
+  </div>`;
+}
+function ceAskUse(){
+  const r=ceAskRes; if(!r)return;
+  const day=calDay(selKey), i=day.eat.indexOf(r.x); if(i<0){ceAskRes=null;renderCal();return;}
+  const its=r.res.items, one=its.length===1, rem=ceAskKeep()&&document.getElementById("ceAskRem")?.checked;
+  const ents=its.map((o,j)=>{
+    const q=o.count||1, base=one?r.x:{};
+    const e={...base,kcal:o.kcal,p:r1(o.protein_g),f:r1(o.fat_g),c:r1(o.carbs_g),ai:true,q,unit:{kcal:o.kcal/q,p:o.protein_g/q,f:o.fat_g/q,c:o.carbs_g/q}};
+    if(!one){e.label=o.name;e.food=o.name;}
+    delete e.g; delete e.ml; delete e.parts; delete e.wt;
+    if(o.grams>0){e.g=o.grams;e.unit.g=o.grams/q;if(base.ml||isDrinkName(o.name))e.ml=true;}
+    if(o.parts?.length)e.parts=o.parts;
+    if(r.res.logId)e.aiLog=r.res.logId;
+    const nm=e.food||e.label;
+    if(rem){rememberParts(o);rememberFood(nm,{k:o.kcal,g:o.grams,p:o.protein_g,f:o.fat_g,c:o.carbs_g,parts:o.parts},q,one?nm:null);e.food=nm;}
+    else if(!one&&!findFood(o.name))delete e.food;
+    return e;
+  });
+  day.eat.splice(i,1,...ents);
+  ceAskRes=null; calEditIdx=-1; saveCal(); renderCal();
+  toast(one?`Updated: ${kj(its[0].kcal)} kJ`:`Split into ${its.length} entries`);
 }
 function rmCal(kind,i){ calEditIdx=-1; calDay(selKey)[kind].splice(i,1); saveCal(); renderCal(); }
 // Macros come from the week's target (see the engine below). Days before v71 keep the old carnivore split.
@@ -5994,8 +6060,8 @@ async function aiCall(body){
 async function aiLookup(query,prev,feedback){
   let content=query;
   if(prev&&feedback){
-    const was=prev.items.map(i=>`${i.count>1?i.count+" × ":""}${i.name}: ${kj(i.kcal)} kJ (${i.kcal} kcal)${i.grams?`, ${i.grams} g`:""}, ${Math.round(i.protein_g)} g protein, ${Math.round(i.fat_g)} g fat, ${Math.round(i.carbs_g)} g carbs`).join("; ");
-    content=`${query}\n\nYou estimated this before: ${was}.${prev.source?` Your reasoning: ${prev.source}.`:""}${prev.working?.length?` Your working: ${prev.working.join("; ")}.`:""}\nThe user doesn't agree: "${feedback}"\nCheck again with that in mind, searching if it helps. If they give a number from a label, menu or app, use it unless it's clearly wrong for what they ate. Then call log_meal with the corrected numbers, and say in "source" what changed.`;
+    const was=prev.items.map(i=>`${i.count>1?i.count+" × ":""}${i.name}: ${kj(i.kcal)} kJ (${i.kcal} kcal)${i.grams?`, ${i.grams} g`:""}, ${Math.round(i.protein_g)} g protein, ${Math.round(i.fat_g)} g fat, ${Math.round(i.carbs_g)} g carbs${i.parts?.length?` (made of: ${i.parts.map(o=>`${o.n}${o.g?" "+o.g+" g":""} ${kj(o.k)} kJ`).join(", ")})`:""}`).join("; ");
+    content=`${query}\n\nYou estimated this before: ${was}.${prev.source?` Your reasoning: ${prev.source}.`:""}${prev.working?.length?` Your working: ${prev.working.join("; ")}.`:""}\nThe user doesn't agree: "${feedback}"\nCheck again with that in mind, searching if it helps. If they give a number from a label, menu or app, use it unless it's clearly wrong for what they ate. If they ask to split, add, remove or change an ingredient, keep the rest as it was and do just that. Then call log_meal with the corrected numbers, and say in "source" what changed.`;
   }
   const messages=[{role:"user",content}];
   const trace={searches:[],pages:[],found:[],text:[],model:""};   // how Claude got there, kept in the lookup log
@@ -8024,7 +8090,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v153"]};
+ data:["Save & Settings","Backup your data · v154"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
