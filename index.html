@@ -6686,12 +6686,20 @@ function fcParse(raw){
 function fcFold(t){return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
 let fcSize=null;   // a serving word typed, e.g. "large", "quart", "can"
 const FC_SIZE_RE=/\b(small|regular|large|double|single|quart|dumpie|can|bottle|glass|mug|cup|bomb|tot|shot|scoop)s?\b/i;
-function fcScore(f,words){
+function fcScore(f,words,fuzzy){
   const name=fcFold(f.n), hay=name+" "+fcFold(FOOD_ALIASES[f.n]||f.a||"")+" "+fcFold(f.c);
+  const sq=t=>t.replace(/[^a-z0-9]/g,""), haySq=fuzzy?sq(hay):"", nameWs=fuzzy?name.split(/[^a-z0-9]+/).filter(Boolean):null;
   let score=0;
   for(const w of words){
     const stem=w.length>3&&w.endsWith("s")?w.slice(0,-1):w;
-    if(!hay.includes(stem))return -1;
+    if(!hay.includes(stem)){
+      if(!fuzzy)return -1;
+      // v155: "woodfired" finds "Wood-fired" and "wood fired"; one typo is forgiven in a longer word ("piza", "pizzza")
+      const ss=sq(stem);
+      if(ss.length>=4&&haySq.includes(ss)){score+=2;continue;}
+      if(stem.length>=4&&nameWs.some(x=>fcNear(x,stem))){score+=1;continue;}
+      return -1;
+    }
     if(name.startsWith(stem))score+=6;
     else if(new RegExp("(^|[^a-z])"+stem.replace(/[^a-z0-9]/g,"")).test(name))score+=4;
     else if(name.includes(stem))score+=2;
@@ -6700,6 +6708,47 @@ function fcScore(f,words){
   if(f.c==="My foods")score+=1;
   score+=FOOD_BOOST[f.n]||0;
   return score;
+}
+// one letter added, dropped or changed (also against the start of a longer word: "woodfir" ~ "woodfired")
+function fcNear(a,b){
+  if(a.length>b.length+1)a=a.slice(0,b.length+1);
+  if(Math.abs(a.length-b.length)>1)return false;
+  let i=0,j=0,d=0;
+  while(i<a.length&&j<b.length){
+    if(a[i]===b[j]){i++;j++;continue;}
+    if(++d>1)return false;
+    if(a.length>b.length)i++; else if(b.length>a.length)j++; else{i++;j++;}
+  }
+  return d+(a.length-i)+(b.length-j)<=1;
+}
+// v155: how often and how lately each food was logged, so the foods you eat come first in the search
+function fcLogStats(){
+  const st=new Map(), keys=Object.keys(calLog).sort().reverse(), now=todayKey(), names=new Set(allFoods().map(f=>f.n));
+  keys.forEach(k=>(calLog[k].eat||[]).forEach(x=>{
+    const n=x.food?(names.has(x.food)?x.food:FOOD_RENAMED[x.food]||x.food):(x.label||"");
+    const key=fcFold(n).trim(); if(!key)return;
+    const o=st.get(key); if(o){o.n++;return;}
+    st.set(key,{n:1,last:k,days:Math.round((new Date(now)-new Date(k))/864e5),e:x,name:n});
+  }));
+  return st;
+}
+function fcHistBoost(st,f){
+  const o=st.get(fcFold(f.n).trim()); if(!o)return 0;
+  return 3+Math.min(3,Math.floor(Math.log2(o.n)))+(o.days<=14?2:o.days<=60?1:0);
+}
+// v155: things you logged (a typed kJ entry, a Claude lookup not remembered) that aren't a saved food can still be found
+function logFoods(st){
+  st=st||fcLogStats();
+  const seen=new Set(allFoods().concat(partFoods()).map(f=>fcFold(f.n).trim())), out=[];
+  st.forEach((o,key)=>{
+    if(seen.has(key))return; const x=o.e, q=x.q||1, k=+x.kcal||0; if(!(k>0)||!o.name)return;
+    let f;
+    if(x.g>0){const g=x.g;f={n:o.name,c:"My foods",k:r2(k/g*100),p:r1((+x.p||0)/g*100),f:r1((+x.f||0)/g*100),u:[Math.round(g/q*10)/10,"serving"]};if(x.c!=null)f.cb=r1(+x.c/g*100);if(x.ml||isDrinkName(o.name))f.ml=true;}
+    else{f={n:o.name,c:"My foods",k:r2(k/q),p:r1((+x.p||0)/q),f:r1((+x.f||0)/q),each:true};if(x.c!=null)f.cb=r1(+x.c/q);}
+    if(x.parts?.length){f.parts=JSON.parse(JSON.stringify(x.parts));f.partsQ=q;}
+    out.push(f);
+  });
+  return out;
 }
 // v110: the ingredients of your saved meals (the roll in a hot dog) can be found and logged on their own.
 // They only exist inside the meal, so they are worked out per 100 g from the meal's amounts.
@@ -6716,11 +6765,14 @@ function partFoods(){
   }));
   return out;
 }
-function fcMatches(q){
+function fcMatches(q,lim,strict){   // strict: recipe lines, exact spelling and real foods only
   const words=q.split(" ").filter(w=>w&&!FC_STOP.has(w));
   if(!words.length)return [];
-  return allFoods().concat(partFoods()).map(f=>({f,s:fcScore(f,words)})).filter(x=>x.s>=0)
-    .sort((a,b)=>b.s-a.s||a.f.n.length-b.f.n.length).slice(0,6).map(x=>x.f);
+  const st=fcLogStats();
+  const all=allFoods().concat(partFoods(),strict?[]:logFoods(st));
+  const run=fz=>all.map(f=>({f,s:fcScore(f,words,fz)})).filter(x=>x.s>=0).map(x=>(x.s+=fcHistBoost(st,x.f),x));
+  let hits=run(false); if(!strict&&hits.length<(lim||8))hits=run(true);   // typos only when exact spelling finds too little
+  return hits.sort((a,b)=>b.s-a.s||a.f.n.length-b.f.n.length).slice(0,lim||8).map(x=>x.f);
 }
 function fcInput(){
   const el=document.getElementById("fcFood");
@@ -6763,7 +6815,7 @@ function fcEnter(){
 }
 function fcPick(name){
   let f=findFood(name);
-  if(!f){f=partFoods().find(x=>x.n===name); if(!f)return; myFoods.unshift(f); saveMyFoods();}   // an ingredient becomes a food of its own
+  if(!f){f=partFoods().find(x=>x.n===name)||logFoods().find(x=>x.n===name); if(!f)return; myFoods.unshift(f); saveMyFoods();}   // an ingredient, or (v155) a food only in your log, becomes a food of its own
   fcOther=!!f.dw; fcWeighOpen=!mb&&!!f.meal&&!!f.each&&!!f.parts?.length;   // v130: dishes open on grams
   fcSel=f; fcWt=fcYield(f)?(fcLastWt(f.n)||(fcYield(f)>1?"cooked":fcNative(f))):null;   // v133: rice, pasta, risotto: weighed cooked
   fpInit(f); fcEditOpen=false;   // v153: these two had slipped into the comment above in v133, so meals lost their ingredients
@@ -7272,7 +7324,7 @@ function mbParseLine(line){
   let name=(amt?line.replace(amt[0]," "):line).replace(/\b(raw|uncooked|dry|dried|cooked)\b/ig," ").replace(/[()]/g," ").replace(/\s+/g," ").trim().replace(/^(of|x)\s+/i,"").replace(/[.:,-]+$/,"").trim();
   name=name.charAt(0).toUpperCase()+name.slice(1);
   const words=fcFold(name).split(" ").filter(w=>w&&!MB_FILLER.has(w)).join(" ");
-  const f=words?fcMatches(words).filter(x=>!x.meal)[0]:null;
+  const f=words?fcMatches(words,8,true).filter(x=>!x.meal)[0]:null;
   return {line,name,g,n,unit,wt,f};
 }
 // A parsed line with a known food becomes an ingredient; otherwise it waits for numbers
@@ -8090,7 +8142,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v154"]};
+ data:["Save & Settings","Backup your data · v155"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
