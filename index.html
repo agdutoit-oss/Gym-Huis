@@ -6544,10 +6544,13 @@ function fcUnitOf(f){if(f.each)return [1,f.ew||"serving"];if(f.c==="My foods"){c
 const FC_UNIT_WORDS="slices?|pieces?|pcs|wings?|nuggets?|strips?|drumsticks?|thighs?|ribs?|chops?|sausages?|patt(?:y|ies)|burgers?|sandwich(?:es)?|wraps?|rolls?|eggs?|rashers?|cookies?|biscuits?|muffins?|tacos?|scoops?|bowls?|plates?|portions?|servings?|bars?|fillets?|skewers?|sosaties?|pies?|samoosas?|meatballs?|cubes?|squares?|wedges?|tots?|cups?|glass(?:es)?|cans?|bottles?";
 function fcSingular(w){w=w.toLowerCase();if(w==="pcs")return "piece";if(w==="patties")return "patty";if(/(ch|sh|ss)es$/.test(w))return w.slice(0,-2);if(w.endsWith("ies")&&w!=="pies"&&w!=="cookies"&&w!=="sosaties")return w.slice(0,-3)+"y";if(w.endsWith("s")&&!w.endsWith("ss"))return w.slice(0,-1);return w;}
 function fcPlural(w){if(w==="each")return w;if(/(ch|sh|ss|x)$/.test(w))return w+"es";if(/[^aeiou]y$/.test(w))return w.slice(0,-1)+"ies";return w+"s";}
+// v156: the count must end the name or a bracket/comma part ("..., 2 slices", "(4 of 8 slices)");
+// "Toast (2 slices white bread)" names an ingredient, not the portion
+const FC_COUNT_END="(?=\\s*(?:$|[),;]))";
 function fcNameCount(n){
-  let m=new RegExp("(\\d+)\\s*(?:of|/|out of)\\s*(\\d+)\\s*("+FC_UNIT_WORDS+")\\b","i").exec(n||"");
+  let m=new RegExp("(\\d+)\\s*(?:of|/|out of)\\s*(\\d+)\\s*("+FC_UNIT_WORDS+")\\b"+FC_COUNT_END,"i").exec(n||"");
   if(m)return {n:+m[1],of:+m[2],word:fcSingular(m[3])};
-  m=new RegExp("(\\d+)\\s*(?:x\\s*)?("+FC_UNIT_WORDS+")\\b","i").exec(n||"");
+  m=new RegExp("(\\d+)\\s*(?:x\\s*)?("+FC_UNIT_WORDS+")\\b"+FC_COUNT_END,"i").exec(n||"");
   if(m)return {n:+m[1],word:fcSingular(m[2])};
   return null;
 }
@@ -6556,7 +6559,10 @@ function fcPortion(f){
   const c=fcNameCount(f.n);
   if(f.u&&f.u[0]>0){
     const word=c?c.word:(f.u[1]==="each"?"portion":f.u[1]);
-    return {w:f.u[0],word,of:c?.of||null};
+    // v156: a serving of "White bread, 2 slices" is the 2 slices (80 g), so one slice is 40 g.
+    // A serving already named by the piece ("slice") is one piece.
+    const per=c&&c.n>1&&fcSingular(f.u[1])!==c.word?c.n:1;
+    return {w:Math.round(f.u[0]/per*10)/10,word,of:c?.of||null};
   }
   if(c&&c.n>0){const last=fcLastAmount(f.n);if(last)return {w:Math.round(last/c.n*10)/10,word:c.word,of:c.of||null};}
   return null;
@@ -8142,7 +8148,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v155"]};
+ data:["Save & Settings","Backup your data · v156"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
