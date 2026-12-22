@@ -5411,7 +5411,7 @@ function repExport(){
     </tbody></table>`;
   }
   h+=`<h2>${repMode==="day"?"What was eaten":"Day by day"}</h2>`+logged.map(d=>{
-    const rows=d.eat.map(x=>{const q=x.q||1, uo=x.ml?"ml":"g", amt=[x.share?mbFracTxt(x.share):"",x.g?(q>1?`${q} × ${Math.round(x.g/q)} ${uo}`:`${x.g} ${uo}`)+(x.wt?" weighed "+x.wt:""):(q>1?`${q} ×`:"")].filter(Boolean).join(" · ");
+    const rows=d.eat.map(x=>{const q=x.q||1, uo=x.ml?"ml":"g", amt=[x.share?mbFracTxt(x.share):"",x.g?(q>1?`${q} × ${gAmt(x.g/q)} ${uo}`:`${x.g} ${uo}`)+(x.wt?" weighed "+x.wt:""):(q>1?`${q} ×`:"")].filter(Boolean).join(" · ");
       const known=x.p!=null||x.f!=null||x.c!=null;   // a bare kJ entry has no protein, fat or carbs to show
       return `<tr><td>${escH(x.food||x.label||"Quick add")}${x.ai?' <span class="pr-ai">Claude estimate</span>':""}</td><td>${amt||"–"}</td><td>${kj(x.kcal)}</td><td>${known?g(x.p):"–"}</td><td>${known?g(x.f):"–"}</td><td>${known?g(entryCarbs(x)):"–"}</td></tr>`;}).join("");
     const burn=d.burn?`<div class="pr-note">Exercise logged: ${kj(d.burn)} kJ${(calLog[d.k]?.burn||[]).map(b=>b.label).filter(Boolean).length?` (${(calLog[d.k].burn).map(b=>escH(b.label)).filter(Boolean).join(", ")})`:""}</div>`:"";
@@ -5484,7 +5484,7 @@ function calStep(i,d){
   if(!x.unit)x.unit={kcal:+x.kcal||0,g:x.g,p:x.p,f:x.f,c:x.c};
   const q=(x.q||1)+d; if(q<1)return;
   const u=x.unit, r1=v=>Math.round(v*10)/10;
-  if(x.parts?.length){const m=q/(x.q||1);x.parts=x.parts.map(o=>({...o,g:o.each?r1(o.g*m):Math.round(o.g*m),k:r2(o.k*m),p:r1((o.p||0)*m),f:r1((o.f||0)*m),...(o.c!=null?{c:r1(o.c*m)}:{})}));}
+  if(x.parts?.length){const m=q/(x.q||1);x.parts=x.parts.map(o=>({...o,g:o.each?r1(o.g*m):gAmt(o.g*m),k:r2(o.k*m),p:r1((o.p||0)*m),f:r1((o.f||0)*m),...(o.c!=null?{c:r1(o.c*m)}:{})}));}
   x.q=q; x.kcal=r2(u.kcal*q);
   if(u.g!=null)x.g=Math.round(u.g*q);
   if(u.p!=null)x.p=r1(u.p*q);
@@ -5495,6 +5495,8 @@ function calStep(i,d){
 /* ---- Edit a logged item, and remember foods for next time ---- */
 let calEditIdx=-1;
 function r1(v){return Math.round(v*10)/10;}
+// v157: grams of an ingredient or portion: one decimal under 10 g, so a pinch of sesame isn't shown as 0 g
+function gAmt(v){v=+v||0;return Math.abs(v)<10?r1(v):Math.round(v);}
 function isBuiltinFood(n){n=FOOD_RENAMED[n]||n;return !!n&&!myFoods.some(x=>x.n===n)&&(FOODS.some(x=>x.n===n)||DRINKS.some(x=>x.n===n));}
 // Save (or correct) a "My foods" entry from the totals of what was eaten.
 // With grams: stored per 100 g, plus the weight of one when there was more than one.
@@ -5506,7 +5508,7 @@ function rememberFood(name,tot,q,oldName){
   if(tot.g>0){
     food={n:name,c:"My foods",k:r2(tot.k/tot.g*100),p:r1((tot.p||0)/tot.g*100),f:r1((tot.f||0)/tot.g*100)};
     if(tot.c!=null)food.cb=r2(tot.c/tot.g*100);   // v153: real carbs are kept with the food
-    if(q>1)food.u=[Math.round(tot.g/q),prev?.u?.[1]||"each"]; else if(prev?.u&&!prev.each)food.u=prev.u;   // v153: one serving stays one serving
+    if(q>1)food.u=[r1(tot.g/q),prev?.u?.[1]&&prev.u[1]!=="serving"?prev.u[1]:"each"]; else if(prev?.u&&!prev.each)food.u=prev.u;   // v153: one serving stays one serving
     if(tot.ml||isDrinkName(name))food.ml=true;
   }else{
     food={n:name,c:"My foods",k:r2(tot.k/q),p:r1((tot.p||0)/q),f:r1((tot.f||0)/q),each:true};
@@ -6560,11 +6562,15 @@ function fcPortion(f){
   if(f.u&&f.u[0]>0){
     const word=c?c.word:(f.u[1]==="each"?"portion":f.u[1]);
     // v156: a serving of "White bread, 2 slices" is the 2 slices (80 g), so one slice is 40 g.
-    // A serving already named by the piece ("slice") is one piece.
-    const per=c&&c.n>1&&fcSingular(f.u[1])!==c.word?c.n:1;
+    // v157: only a "serving" (an ingredient's amount in its dish, a weight in the name) is the whole named count.
+    // "each" (rememberFood with more than one eaten) and a piece word ("slice") are already one piece.
+    const per=c&&c.n>1&&f.u[1]==="serving"?c.n:1;
     return {w:Math.round(f.u[0]/per*10)/10,word,of:c?.of||null};
   }
-  if(c&&c.n>0){const last=fcLastAmount(f.n);if(last)return {w:Math.round(last/c.n*10)/10,word:c.word,of:c.of||null};}
+  if(c&&c.n>0){
+    const x=fcLastEntry(f.n);   // v157: logged as "3 pieces" with the chips: one piece is what was logged per piece
+    if(x&&(x.q||1)>1&&x.unit?.g>0)return {w:r1(x.unit.g),word:c.word,of:c.of||null};
+    const last=fcLastAmount(f.n);if(last)return {w:Math.round(last/c.n*10)/10,word:c.word,of:c.of||null};}
   return null;
 }
 function fcFrac(n){const w=Math.floor(n),h=n-w>0.01;return h?(w?w+"½":"½"):String(w);}
@@ -6749,7 +6755,7 @@ function logFoods(st){
   st.forEach((o,key)=>{
     if(seen.has(key))return; const x=o.e, q=x.q||1, k=+x.kcal||0; if(!(k>0)||!o.name)return;
     let f;
-    if(x.g>0){const g=x.g;f={n:o.name,c:"My foods",k:r2(k/g*100),p:r1((+x.p||0)/g*100),f:r1((+x.f||0)/g*100),u:[Math.round(g/q*10)/10,"serving"]};if(x.c!=null)f.cb=r1(+x.c/g*100);if(x.ml||isDrinkName(o.name))f.ml=true;}
+    if(x.g>0){const g=x.g;f={n:o.name,c:"My foods",k:r2(k/g*100),p:r1((+x.p||0)/g*100),f:r1((+x.f||0)/g*100),u:[Math.round(g/q*10)/10,q>1?"each":"serving"]};if(x.c!=null)f.cb=r1(+x.c/g*100);if(x.ml||isDrinkName(o.name))f.ml=true;}
     else{f={n:o.name,c:"My foods",k:r2(k/q),p:r1((+x.p||0)/q),f:r1((+x.f||0)/q),each:true};if(x.c!=null)f.cb=r1(+x.c/q);}
     if(x.parts?.length){f.parts=JSON.parse(JSON.stringify(x.parts));f.partsQ=q;}
     out.push(f);
@@ -6912,7 +6918,7 @@ function fcRender(){
     const ns = whole>=2&&whole<=12 ? Array.from({length:whole},(_,i)=>i+1)
       : !mine ? [1,2,3,4,6]
       : countable ? [1,2,3,4,5,6,8] : [0.5,1,1.5,2,3];
-    opts=ns.map(n=>[Math.round(n*u[0]*10)/10,`${fcFrac(n)} ${n>1?fcPlural(u[1]):u[1]}${!fcSel.each?` · ${Math.round(n*u[0])} ${uo}`:""}`]);
+    opts=ns.map(n=>[Math.round(n*u[0]*10)/10,`${fcFrac(n)} ${n>1?fcPlural(u[1]):u[1]}${!fcSel.each?` · ${gAmt(n*u[0])} ${uo}`:""}`]);
   }else opts=(uo==="ml"?[125,250,330,350,500,750]:[100,150,200,250,300,400]).map(n=>[n,`${n} ${uo}`]);
   if(fcPkOn()&&fcSel.pk){const pv=Math.round(fcAsWeighed(fcSel,fcSel.pk,fcWt));opts=[[pv,`whole packet · ${pv} g`],[Math.round(pv/2),`½ packet · ${Math.round(pv/2)} g`],...opts.filter(([v])=>Math.abs(v-pv)>1&&Math.abs(v-pv/2)>1)];}
   const last=!fcSel.each&&fcLastAmount(fcSel.n);
@@ -6947,7 +6953,7 @@ function fcAdd(){
   if(!g||g<=0){toast("Enter an amount");fcOther=true;fcRender();document.getElementById("fcGrams").focus();return;}
   const wt=fcYield(fcSel)?fcWt:null;
   if(mb){
-    const r=fcCalc(fcSel,g,wt), b={n:fcSel.n,g:fcSel.each?g:Math.round(g),k:r2(r.k),p:r1(r.p),f:r1(r.f),c:r1(r.c)};
+    const r=fcCalc(fcSel,g,wt), b={n:fcSel.n,g:fcSel.each?g:gAmt(g),k:r2(r.k),p:r1(r.p),f:r1(r.f),c:r1(r.c)};
     if(wt)b.wt=wt; if(fcSel.ml)b.ml=true; if(fcSel.each)b.each=true;
     mb.rows.push({b,g:b.g,wt:b.wt||null});
     toast(`Added ${fcSel.n} to the meal`);
@@ -6956,7 +6962,7 @@ function fcAdd(){
   const u=fcUnitW(fcSel,wt), cn=u?g/u[0]:1, cnt=Math.abs(cn-Math.round(cn))<0.02?Math.round(cn):1, q=cnt>=1&&cnt<=24?cnt:1;
   const one=fcCalc(fcSel,g/q,wt);
   const ent={kcal:r.k,label:fcSel.n,food:fcSel.n,p:r1(r.p),f:r1(r.f),c:r1(r.c||0),q,unit:{kcal:one.k,p:one.p,f:one.f,c:one.c}};
-  if(!fcSel.each){ent.g=Math.round(r.g);ent.unit.g=r.g/q;ent.unit.kcal=fcSel.k*fcAsListed(fcSel,g,wt)/q/100;}
+  if(!fcSel.each){ent.g=gAmt(r.g);ent.unit.g=r.g/q;ent.unit.kcal=fcSel.k*fcAsListed(fcSel,g,wt)/q/100;}
   if(wt)ent.wt=wt;
   if(fcSel.ml)ent.ml=true;
   if(fpRows){
@@ -7126,14 +7132,14 @@ function partAt(b,g,wt){
   let m=b.g>0?g/b.g:1;
   const yf=wt&&b.wt&&wt!==b.wt?partYield(b):null;
   if(yf)m*=fcAsListed(yf,100,wt)/fcAsListed(yf,100,b.wt);
-  const o={n:b.n,g:b.each?r1(g):Math.round(g),k:r2(b.k*m),p:r1((b.p||0)*m),f:r1((b.f||0)*m)};
+  const o={n:b.n,g:b.each?r1(g):Math.round(g*100)/100,k:r2(b.k*m),p:r1((b.p||0)*m),f:r1((b.f||0)*m)};
   o.c=r1(b.c!=null?b.c*m:partCarbsOf(b)*m);   // v153: every ingredient has carbs
   if(wt||b.wt)o.wt=wt||b.wt; if(b.ml)o.ml=true; if(b.each)o.each=true;
   return o;
 }
 // carbs of a stored ingredient that has none yet: from the food it names (same kJ share), else worked out
 function partCarbsOf(o){const fd=findFood(o.n);if(fd&&!fd.parts?.length&&fd.cb!=null&&fd.k>0)return fd.cb*(+o.k||0)/fd.k;return carbsLeft(o.k,o.p,o.f,fd&&fd.abv?alcKcal(fd)*(+o.k||0)/(fd.k||1):0);}
-function partScale(o,s){return s===1?o:{...o,g:o.each?r1(o.g*s):Math.round(o.g*s),k:r2(o.k*s),p:r1(o.p*s),f:r1(o.f*s),...(o.c!=null?{c:r1(o.c*s)}:{})};}
+function partScale(o,s){return s===1?o:{...o,g:o.each?r1(o.g*s):gAmt(o.g*s),k:r2(o.k*s),p:r1(o.p*s),f:r1(o.f*s),...(o.c!=null?{c:r1(o.c*s)}:{})};}
 function rowsOf(parts,q){
   q=q||1;
   return parts.map(o=>{
@@ -7151,7 +7157,7 @@ function sumParts(ps){
 // One ingredient row (ns "fp" while logging, "mb" while making a meal); s scales one serving to what is shown
 function partRowHtml(ns,r,j,s){
   const o=partScale(partAt(r.b,r.g,r.wt),s), on=r.g>0||!(r.b.g>0);
-  const amt=r.b.g>0?`<input id="${ns}P${j}" class="calinput" type="text" inputmode="decimal" value="${o.g}" oninput="partIn('${ns}',${j})"> ${partUnit(r.b)}`:"";
+  const amt=r.b.g>0?`<input id="${ns}P${j}" class="calinput" type="text" inputmode="decimal" value="${r.b.each?o.g:gAmt(o.g)}" oninput="partIn('${ns}',${j})"> ${partUnit(r.b)}`:"";
   const wtB=r.wt&&partYield(r.b)?`<button class="wtb ${r.wt==="raw"?"raw":""}" onclick="partWt('${ns}',${j})" aria-label="Weighed raw or cooked">${r.wt}</button>`:"";
   const nm=ns==="mb"&&r.b.g>0&&!r.b.each?`<span onclick="mbRowEdit(${j})" style="cursor:pointer">${escH(r.b.n)} <span style="color:var(--accent2)">✎</span></span>`:`<span>${escH(r.b.n)}</span>`;
   return `<div class="${on?"":"off"}">${nm}<span>${amt}${wtB}<b id="${ns}K${j}">${kj(o.k)}</b> kJ<button class="rm" onclick="partRm('${ns}',${j})" aria-label="${ns==="mb"?"Remove":"Leave out this time"}">×</button></span></div>`;
@@ -7341,7 +7347,7 @@ function mbFromParsed(x){
     if(g==null&&x.n!=null){ if(f.each)g=x.n; else {const u=fcUnitOf(f); g=u?x.n*u[0]:null;} }
     if(g!=null&&g>0){
       const wt=fcYield(f)?(x.wt||fcNative(f)):null, r=fcCalc(f,g,wt);
-      const b={n:f.n,g:f.each?g:Math.round(g),k:r2(r.k),p:r1(r.p),f:r1(r.f),c:r1(r.c)};
+      const b={n:f.n,g:f.each?g:gAmt(g),k:r2(r.k),p:r1(r.p),f:r1(r.f),c:r1(r.c)};
       if(wt)b.wt=wt; if(f.ml)b.ml=true; if(f.each)b.each=true;
       return {row:{b,g:b.g,wt:b.wt||null}};
     }
@@ -8148,7 +8154,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v156"]};
+ data:["Save & Settings","Backup your data · v157"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -8228,7 +8234,7 @@ function fdFoodRow(f,key,logJs,sub,rmIdx,extra){
     body+=f.each?nums(1,"Each"):nums(1,`Per 100 ${u}`);
     if(!f.each&&f.u?.[0])body+=nums(f.u[0]/100,`1 ${escH(f.u[1]||"serving")} = ${f.u[0]} ${u}`);
     if(f.dw)body+=ln("Whole dish",`${f.dw} g cooked`);
-    if(f.parts?.length)body+=ln(f.dw?"Made of<br><small>whole dish</small>":"Made of",f.parts.map(o=>`${escH(o.n)}${o.g>0?` <span class="mfamt">${o.each?`× ${r1(o.g)}`:`${Math.round(o.g)} ${partUnit(o)}`}${o.wt?" "+o.wt:""}</span>`:""}`).join("<br>"));
+    if(f.parts?.length)body+=ln(f.dw?"Made of<br><small>whole dish</small>":"Made of",f.parts.map(o=>`${escH(o.n)}${o.g>0?` <span class="mfamt">${o.each?`× ${r1(o.g)}`:`${gAmt(o.g)} ${partUnit(o)}`}${o.wt?" "+o.wt:""}</span>`:""}`).join("<br>"));
     if(f.stock)body+=ln("App's numbers",`${kj(f.stock.k)} kJ · ${f.stock.p} g protein · ${f.stock.f} g fat`);
     if(f.parts?.length)body+=mealWarnHtml(f.n,f.parts);
     body=`<div class="mfdet">${body}<div class="mfbtns"><button class="fdlog" onclick="event.stopPropagation();${logJs}">Log it</button>${extra||""}${rmIdx!=null?`<button class="btn" onclick="event.stopPropagation();rmMyFood(${rmIdx})">Remove</button>`:""}</div>${fdAteHtml(f)}</div>`;
@@ -8334,6 +8340,11 @@ function fdFixZeroProtein(){
 function foodRepair(){
   let mf=0, lc=0;
   const fill=o=>{if(o&&o.c==null&&o.n&&o.k!=null&&+o.k>=0){o.c=r1(partCarbsOf(o));return true;}return false;};
+  // 0. v157: a small ingredient saved as 0 g that still has kJ (rounded away before v157) gets its grams back from the food it names
+  const regram=o=>{if(!o||o.each||o.g!==0||!(+o.k>0))return false;const fd=findFood(o.n);
+    if(!fd||fd.each||!(fd.k>0)||fd.parts?.length)return false;o.g=gAmt(o.k/fd.k*100);return o.g>0;};
+  myFoods.forEach(f=>(f.parts||[]).forEach(o=>{if(regram(o))mf++;}));
+  Object.values(calLog).forEach(d=>(d.eat||[]).forEach(x=>(x.parts||[]).forEach(o=>{if(regram(o))lc++;})));
   // 1. every ingredient gets carbs: from the food it names, else worked out
   myFoods.forEach(f=>(f.parts||[]).forEach(o=>{if(fill(o))mf++;}));
   Object.values(calLog).forEach(d=>(d.eat||[]).forEach(x=>(x.parts||[]).forEach(o=>{if(fill(o))lc++;})));
