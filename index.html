@@ -3994,7 +3994,7 @@ function doImport(){
     if(Array.isArray(d.myFoods)){myFoods=d.myFoods;saveMyFoods();}
     if(d.foodFix&&typeof d.foodFix==="object"){foodFix=d.foodFix;saveFoodFix();}
     if(Array.isArray(d.measLog)){measLog=d.measLog;saveMeas();}
-    myFoods=myFoods.map(fcWeighable); fdFixZeroProtein(); foodRepair();   // v153: imported food data gets the same repairs as on load
+    myFoods=myFoods.map(fcWeighable); fdFixZeroProtein(); foodRepair(); fcTidyNames(true);   // v153: imported food data gets the same repairs as on load
     saveCal(); saveMyFoods();
     save();saveFood();
     renderGoals();renderLib();renderPlan();renderDaySelect();
@@ -5115,6 +5115,10 @@ const FOOD_UNITS={
  "Egg Yolk (raw)":[17,"yolk"],
  "Egg White (raw)":[33,"white"],
  "Duck Egg (raw)":[70,"egg"],
+ // v159: counted meat, fish and veg (edible weight of one, in the state the food is listed)
+ "Chicken Wings (roasted)":[35,"wing"],"Chicken Drumstick, skin on (roasted)":[75,"drumstick"],"Lamb Chop (grilled)":[70,"chop"],"Pork Chop (cooked)":[150,"chop"],
+ "Pork Sausage (cooked)":[55,"sausage"],"Prawns (cooked)":[15,"prawn"],"Oysters (raw)":[25,"oyster"],"Mussels (cooked)":[8,"mussel"],
+ "Tomato (raw)":[120,"tomato"],"Avocado":[140,"avocado"],"Potato (boiled)":[150,"potato"],"Sweet Potato (baked)":[150,"sweet potato"],"Strawberries":[12,"strawberry"],
 };
 let foodCat="All", foodSub="today";
 
@@ -5194,6 +5198,7 @@ function calTargetFor(key){
 }
 
 function renderCal(){
+  fcTidyNames(false);
   const db=document.getElementById("calDateBar"); if(db)db.innerHTML=dateBar();
   const key=selKey;
   renderFoodCalc();
@@ -5456,15 +5461,18 @@ function addCal(){
   const kJin=parseFloat(vEl.value);
   if(!kJin||kJin<=0){toast("Enter kJ");return;}
   const v=toKcal(kJin);
-  const lbl=(lEl.value||"").trim();
+  let lbl=(lEl.value||"").trim();
+  const cnt=lbl&&!isBuiltinFood(lbl)?fcTypedCount(lbl):null;   // v159: "4 oysters" is logged as 4, saved per oyster
+  if(cnt)lbl=cnt.name;
   const pEl=document.getElementById("calProt"), fEl=document.getElementById("calFat");
   const num=el=>{const n=parseFloat(el?.value);return isNaN(n)||n<0?0:n;};
   const aEl=document.getElementById("calAmt"), g=r1(num(aEl)), ml=g>0&&isDrinkName(lbl);
   const p=num(pEl), f=num(fEl), mac=(pEl?.value||fEl?.value)?{p:r1(p),f:r1(f)}:{}, amt=g>0?{g,...(ml?{ml:true}:{})}:{};
   if(lbl&&!isBuiltinFood(lbl)){
     const old=myFoods.find(x=>x.n.toLowerCase()===lbl.toLowerCase());
-    if(g>0||!old||old.each)rememberFood(lbl,{k:v,g,p,f,ml},1,null);   // latest typed numbers win
-    calDay(selKey).eat.push({kcal:v,label:lbl,food:findFood(lbl)?.n||lbl,q:1,...amt,unit:{kcal:v,...(g>0?{g}:{}),...mac},...mac});
+    const q=cnt?cnt.n:1;
+    if(g>0||!old||old.each)rememberFood(lbl,{k:v,g,p,f,ml,word:cnt?.word},q,null);   // latest typed numbers win
+    calDay(selKey).eat.push({kcal:v,label:lbl,food:findFood(lbl)?.n||lbl,q,...amt,unit:{kcal:v/q,...(g>0?{g:g/q}:{}),...(mac.p!=null?{p:mac.p/q,f:mac.f/q}:{})},...mac});
   }else calDay(selKey).eat.push({kcal:v,label:lbl,...amt,...mac,...(mac.p!=null||g>0?{q:1,unit:{kcal:v,...(g>0?{g}:{}),...mac}}:{})});
   saveCal(); vEl.value=""; lEl.value=""; if(aEl)aEl.value=""; if(pEl)pEl.value=""; if(fEl)fEl.value=""; renderCal();
   toast(`+${kJin} kJ`);
@@ -5508,10 +5516,10 @@ function rememberFood(name,tot,q,oldName){
   if(tot.g>0){
     food={n:name,c:"My foods",k:r2(tot.k/tot.g*100),p:r1((tot.p||0)/tot.g*100),f:r1((tot.f||0)/tot.g*100)};
     if(tot.c!=null)food.cb=r2(tot.c/tot.g*100);   // v153: real carbs are kept with the food
-    if(q>1)food.u=[r1(tot.g/q),tot.word||(prev?.u?.[1]&&prev.u[1]!=="serving"?prev.u[1]:"each")]; else if(prev?.u&&!prev.each)food.u=prev.u;   // v153: one serving stays one serving
+    if(q>1)food.u=[r1(tot.g/q),tot.word||(prev?.u?.[1]&&prev.u[1]!=="serving"?prev.u[1]:"each")]; else if(tot.word)food.u=[r1(tot.g),tot.word]; else if(prev?.u&&!prev.each)food.u=prev.u;   // v153: one serving stays one serving
     if(tot.ml||isDrinkName(name))food.ml=true;
   }else{
-    food={n:name,c:"My foods",k:r2(tot.k/q),p:r1((tot.p||0)/q),f:r1((tot.f||0)/q),each:true};
+    food={n:name,c:"My foods",k:r2(tot.k/q),p:r1((tot.p||0)/q),f:r1((tot.f||0)/q),each:true}; if(tot.word)food.ew=tot.word;
     if(tot.c!=null)food.cb=r1(tot.c/q);
   }
   // v153: keep what the food already knew (serving name, raw/cooked, own cooked weight, pack size, search words)
@@ -5988,7 +5996,7 @@ const AI_TOOL={
       items:{type:"array",items:{
         type:"object",
         properties:{
-          name:{type:"string",description:"Short name including brand and changes, e.g. 'KFC Original Twister (no garnish, no cheese)'"},
+          name:{type:"string",description:"Short name including brand and changes, e.g. 'KFC Original Twister (no garnish, no cheese)'. No amounts, weights, portions or counts in the name ('Deep-fried calamari strips (crumbed)', not '... 1 portion ~150 g'): they go in grams, count and unit."},
           grams:{type:"number",description:"Total grams eaten for this item (all portions together)"},
           kcal:{type:"number",description:"Total kcal for all portions together"},
           count:{type:"integer",description:"How many portions or pieces this is, e.g. 2 for '2 x twister', 3 for '3 packs', 6 for 'half a dozen oysters'. Use 1 when it was measured by weight or volume."},
@@ -6343,7 +6351,7 @@ function aiAddAll(){
   const day=calDay(selKey);
   aiResult.items.forEach(i=>{
     const q=i.count||1;
-    if(q>1&&i.grams>0){const w=aiWord(i);i.name=fcStripCount(i.name);i.word=w;}   // v158: saved per piece, so the count leaves the name
+    if(q>1||i.unit){const w=aiWord(i);i.name=fcStripCount(i.name);i.word=w;}   // v158: saved per piece, so the count leaves the name
     const ent={kcal:i.kcal,label:i.name,food:i.name,p:r1(i.protein_g),f:r1(i.fat_g),c:r1(i.carbs_g),ai:true,q,
       unit:{kcal:i.kcal/q,p:i.protein_g/q,f:i.fat_g/q,c:i.carbs_g/q}};
     if(i.grams>0){ent.g=i.grams;ent.unit.g=i.grams/q;if(isDrinkName(i.name))ent.ml=true;}
@@ -6580,7 +6588,77 @@ function fcNameCount(n){
   return null;
 }
 // v158: what one of a counted food is called, from its first word when that is a plural ("Oysters, raw" -> oyster)
-function fcNameNoun(n){const w=/^\s*([a-z]{4,})s\b/i.exec(n||"");return w&&!/(ss|us|is)$/i.test(w[1]+"s")?fcSingular(w[1]+"s"):null;}
+// v159: only things people count (not "Oats" or "Greens"); first word, else the last word before a comma or bracket
+const FC_COUNT_NOUNS=new RegExp("^(?:"+FC_UNIT_WORDS+"|oysters|prawns|shrimps?|mussels|scallops|calamari rings|crackers|rusks|scones|croissants|bagels|crumpets|pancakes|waffles|doughnuts|donuts|koeksisters|vetkoeks|sliders|nachos|dates|figs|apples|bananas|naartjies|oranges|pears|peaches|plums|apricots|tomatoes|potatoes|avocados|strawberries|olives|sweets|marshmallows|chocolates|truffles|dumplings|spring rolls|gyozas?|bites|balls|frikkadels|chicken feet|pickles|gherkins|kebabs|steaks)$","i");
+function fcNameNoun(n){
+  const t=String(n||"").split(/[,(]/)[0].trim(), ws=t.split(/\s+/);
+  for(const w of [ws[0],ws[ws.length-1]]){if(w&&/s$/i.test(w)&&FC_COUNT_NOUNS.test(w))return fcSingular(w);}
+  return null;
+}
+// v159: a count typed with the name: "4 oysters", "3 x slices of toast", "Sushi (8 pieces)", "oysters, half dozen"
+function fcTypedCount(t){
+  const cap=x=>x.charAt(0).toUpperCase()+x.slice(1);
+  t=String(t||"").trim();
+  let m=/^(\d+)\s*(?:x\s*|×\s*)?(?!(?:g|kg|ml|l|gram|grams)\b)([a-z].*)$/i.exec(t);
+  if(m&&+m[1]>=1&&+m[1]<=50){
+    const rest=m[2].trim(), u=new RegExp("^("+FC_UNIT_WORDS+")\\b(?:\\s+of)?\\s*","i").exec(rest);
+    if(u)return {n:+m[1],word:fcSingular(u[1]),name:cap(rest.slice(u[0].length).trim()||rest)};
+    const w=fcNameNoun(rest); if(w&&+m[1]>=2)return {n:+m[1],word:w,name:cap(rest)};
+  }
+  m=/^(.+?)\s*(?:x|×)\s*(\d+)$/i.exec(t);
+  if(m&&fcNameNoun(m[1]))return {n:+m[2],word:fcNameNoun(m[1]),name:cap(m[1].trim())};
+  const c=fcNameCount(t); if(c&&!c.of&&c.n>=1)return {n:c.n,word:c.word,name:cap(fcStripCount(t))};
+  return null;
+}
+/* v160: a saved food's name carries no amount ("Deep-fried calamari strips (crumbed, 1 portion ~150 g)",
+   "Prawn California rolls (8 pieces)"): it could disagree with what was logged. What the name said is kept as the
+   food's portion (u) first, then the name, its log entries and the ingredients that use it are renamed. */
+function fcStripAmount(n){
+  const U=FC_UNIT_WORDS;
+  let t=String(n||"")
+    .replace(/(?:~|±|\bapprox\.?\s*|\babout\s+|\bca\.?\s+)?\s*\b\d+(?:[.,]\d+)?\s*(?:g|ml|kg|l)\b/gi,"")
+    .replace(new RegExp("\\b\\d+\\s*(?:of|/|out of)\\s*\\d+\\s*(?:"+U+")\\b","gi"),"")
+    .replace(/\b(?:a\s+)?(?:half\s+(?:a\s+)?)?dozen\b/gi,"")
+    .replace(new RegExp("\\b\\d+\\s*(?:x\\s*)?(?:"+U+")\\b"+FC_COUNT_END,"gi"),"");
+  for(let k=0;k<3;k++)t=t.replace(/\(\s*[,;]\s*/g,"(").replace(/\s*[,;]\s*\)/g,")").replace(/\(\s*\)/g,"").replace(/,\s*,/g,",").replace(/\s+\)/g,")");
+  t=t.replace(/[\s,;:~-]+$/,"").replace(/\s{2,}/g," ").trim();
+  return t.length>=2?t:String(n||"");
+}
+let fcTidyBusy=false;
+function fcTidyNames(all){
+  if(fcTidyBusy)return; fcTidyBusy=true;
+  try{
+    const ren=new Map(), names=new Set(allFoods().map(f=>f.n.toLowerCase()));
+    myFoods.forEach(f=>{
+      if(f.c!=="My foods")return;
+      const nn=fcStripAmount(f.n); if(nn===f.n||names.has(nn.toLowerCase()))return;   // never merge two foods into one name
+      if(f.each){const c=fcNameCount(f.n); if(c&&(c.n>1||c.of))return; if(c&&!f.ew)f.ew=c.word;}   // "(4 pieces)" per serving: keep the name
+      else{
+        const pt=fcPortion(f);
+        if(pt&&pt.w>0){f.u=[pt.w,pt.word];if(pt.of)f.uo=pt.of;}
+        else{const a=nameAmount(f.n); if(a&&a.v>0){if(a.v>=400&&!f.pw){f.pw=a.v;f.pwn="pack";}else f.u=[a.v,a.ml?"serving":"portion"];}}
+      }
+      ren.set(f.n,nn); names.add(nn.toLowerCase()); f.n=nn;
+    });
+    let lc=false;
+    myFoods.forEach(m=>(m.parts||[]).forEach(o=>{if(ren.has(o.n))o.n=ren.get(o.n);}));
+    const days=all||ren.size?Object.values(calLog):[calLog[selKey]].filter(Boolean);
+    days.forEach(d=>(d.eat||[]).forEach(x=>{
+      const old=x.food||x.label||""; if(!old)return;
+      (x.parts||[]).forEach(o=>{if(ren.has(o.n)){o.n=ren.get(o.n);lc=true;}});
+      const nn=ren.get(old)||(x.food&&findFood(x.food)?null:(x.g>0?fcStripAmount(old):null));
+      if(!nn||nn===old)return;
+      // logged once as "(8 pieces)": that's 8 of them, so − and + step one piece
+      const c=fcNameCount(old);
+      if((x.q||1)===1&&x.g>0&&c&&c.n>1&&!c.of){
+        const fd=findFood(nn), per=fd&&!fd.each&&fd.u&&fd.u[1]!=="serving"?fd.u[0]:x.g/c.n, q=Math.round(x.g/per);
+        if(q>1&&q<=50){x.q=q;x.unit={kcal:x.kcal/q,g:x.g/q,...(x.p!=null?{p:x.p/q,f:(x.f||0)/q}:{}),...(x.c!=null?{c:x.c/q}:{})};}
+      }
+      if(x.food===old)x.food=nn; if(x.label===old||!x.label)x.label=nn; lc=true;
+    }));
+    if(ren.size)saveMyFoods(); if(lc)saveCal();
+  }finally{fcTidyBusy=false;}
+}
 // v158: the name without its count ("Oysters, raw (Pacific, half dozen)" -> "Oysters, raw (Pacific)"), for a food saved per piece
 function fcStripCount(n){
   let t=String(n||"").replace(/(?:,\s*|\s+)?\b(?:a\s+)?(?:half\s+(?:a\s+)?)?dozen\b/i,"")
@@ -6597,7 +6675,7 @@ function fcPortion(f){
     // v157: only a "serving" (an ingredient's amount in its dish, a weight in the name) is the whole named count.
     // "each" (rememberFood with more than one eaten) and a piece word ("slice") are already one piece.
     const per=c&&c.n>1&&f.u[1]==="serving"?c.n:1;
-    return {w:Math.round(f.u[0]/per*10)/10,word,of:c?.of||null};
+    return {w:Math.round(f.u[0]/per*10)/10,word,of:c?.of||f.uo||null};
   }
   if(c&&c.n>0){
     const x=fcLastEntry(f.n);   // v157: logged as "3 pieces" with the chips: one piece is what was logged per piece
@@ -7731,8 +7809,8 @@ const LBL_TOOL={
     protein_per_100:{type:"number"},
     fat_per_100:{type:"number",description:"Total fat, not saturated"},
     carbs_per_100:{type:"number",description:"Total carbohydrate (glycaemic carbohydrate on SA labels)"},
-    serving_size:{type:"number",description:"One serving in g or ml as printed, e.g. 30. 0 if the label gives none."},
-    serving_word:{type:"string",description:"What one serving is called on the pack, e.g. 'slice', 'biscuit', 'portion', 'can'. 'serving' if not said."},
+    serving_size:{type:"number",description:"One serving in g or ml as printed, e.g. 30. When the serving is several counted pieces (e.g. '2 slices (80 g)'), give ONE piece: 40. 0 if the label gives none."},
+    serving_word:{type:"string",description:"The singular word for what serving_size is, e.g. 'slice', 'biscuit', 'bar', 'can', 'portion'. 'serving' if not said."},
     pack_size:{type:"number",description:"Net weight or volume of the whole pack in g or ml if printed anywhere in the photo (e.g. 1 kg = 1000). 0 if not visible."},
     note:{type:"string",description:"One short line on anything unclear or worked out (e.g. 'Only per-serving column visible; per 100 g worked out from the 30 g serving'). Empty if it was all clear."},
     readable:{type:"boolean",description:"false if no nutrition table can be read in the photo"}
@@ -7867,6 +7945,7 @@ function lblRender(){
       <label>Carbs g${per}<input type="text" inputmode="decimal" id="lblC" class="calinput" value="${r.c}"${W?` oninput="lblRes.derived=false"`:""}></label>
       ${W?"":`
       <label>One ${escH(r.word)} (${u})<input type="text" inputmode="decimal" id="lblS" class="calinput" placeholder="none" value="${r.srv||""}"></label>
+      <label>Counted as<input type="text" id="lblSW" class="calinput" placeholder="e.g. slice, biscuit" value="${r.word==="serving"?"":escH(r.word)}"></label>
       <label>Measured in<select id="lblU" class="calinput" onchange="lblRes.ml=this.value==='ml';lblKeep();lblRender()"><option value="g"${r.ml?"":" selected"}>grams (food)</option><option value="ml"${r.ml?" selected":""}>ml (drink)</option></select></label>`}
     </div>
     ${W?`<div class="lblnote" id="lblWN">${lblWNote()}</div>`:""}
@@ -7878,6 +7957,7 @@ function lblRender(){
 // keep what was typed in the boxes when the card is redrawn (an emptied box stays empty)
 function lblKeep(){const r=lblRes;
   r.typed=(document.getElementById("lblN")?.value||"").trim();
+  const sw=document.getElementById("lblSW"); if(sw)r.word=fcSingular(sw.value.trim().slice(0,20))||"serving";
   ["K:kj","P:p","F:f","C:c","S:srv","W:wm"].forEach(x=>{const[i,k]=x.split(":");const el=document.getElementById("lbl"+i);if(!el)return;const n=parseFloat(el.value);r[k]=isNaN(n)?(k==="srv"||k==="wm"?0:""):n;});}
 const LBL_NUT=["kj","p","f","c"];
 function lblHas(o){return LBL_NUT.some(k=>o[k]!==""&&o[k]!=null&&+o[k]>0);}
@@ -7904,7 +7984,8 @@ function lblWNote(){const r=lblRes,u=r.ml?"ml":"g";
 function lblClose(){lblRes=null;lblImg="";document.getElementById("lblBox").innerHTML="";}
 function lblSave(){
   if(!lblRes)return;
-  const name=(document.getElementById("lblN").value||"").trim();
+  let name=(document.getElementById("lblN").value||"").trim();
+  const cnt=fcTypedCount(name); if(cnt)name=cnt.name;   // v159: "6 oysters" is saved per oyster
   const num=id=>{const v=parseFloat(document.getElementById(id)?.value);return isNaN(v)||v<0?null:v;};
   lblKeep();
   const kJin=num("lblK"), p=num("lblP")||0, f=num("lblF")||0, c=num("lblC"), srv=lblRes.srv, wm=lblRes.wm;
@@ -7913,8 +7994,10 @@ function lblSave(){
   const W=lblRes.whole, m=W&&wm>0?100/wm:1;
   const food={n:name,c:"My foods",k:toKcal(kJin*m),p:r1(p*m),f:r1(f*m)};
   if(c!=null)food.cb=r1(c*m);   // v153: the label's carbs are kept (they used to be thrown away)
-  if(W&&!(wm>0)){food.each=true;food.ew=lblRes.manual?"meal":"pack";}   // a menu meal with no weight: logged as 1, ½, 2 meals
-  else{if(srv>0)food.u=[r1(srv),lblRes.word||"serving"];
+  if(W&&!(wm>0)){food.each=true;food.ew=lblRes.manual?"meal":"pack";   // a menu meal with no weight: logged as 1, ½, 2 meals
+    if(cnt){const n=cnt.n;food.k=r2(food.k/n);food.p=r1(food.p/n);food.f=r1(food.f/n);if(food.cb!=null)food.cb=r1(food.cb/n);food.ew=cnt.word;}}
+  else{if(srv>0)food.u=[r1(srv),lblRes.word!=="serving"?lblRes.word:cnt?.word||fcNameNoun(name)||"serving"];
+    else if(cnt&&W&&wm>0)food.u=[r1(wm/cnt.n),cnt.word];
     if(wm>0){food.pw=r1(wm);food.pwn=lblRes.manual&&W?"meal":"pack";}
     if(lblRes.ml)food.ml=true;}
   const i=myFoods.findIndex(x=>x.n.toLowerCase()===name.toLowerCase());
@@ -8186,7 +8269,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v158"]};
+ data:["Save & Settings","Backup your data · v160"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
@@ -8995,6 +9078,7 @@ loadMyFoods();
 fdFixZeroProtein();
 loadFoodFix();
 foodRepair();
+fcTidyNames(true);   // v160: amounts out of food names (once per load, then after each change)
 loadAi();
 loadProgramState();
 loadPlanMeta();
