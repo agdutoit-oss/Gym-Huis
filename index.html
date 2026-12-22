@@ -5508,7 +5508,7 @@ function rememberFood(name,tot,q,oldName){
   if(tot.g>0){
     food={n:name,c:"My foods",k:r2(tot.k/tot.g*100),p:r1((tot.p||0)/tot.g*100),f:r1((tot.f||0)/tot.g*100)};
     if(tot.c!=null)food.cb=r2(tot.c/tot.g*100);   // v153: real carbs are kept with the food
-    if(q>1)food.u=[r1(tot.g/q),prev?.u?.[1]&&prev.u[1]!=="serving"?prev.u[1]:"each"]; else if(prev?.u&&!prev.each)food.u=prev.u;   // v153: one serving stays one serving
+    if(q>1)food.u=[r1(tot.g/q),tot.word||(prev?.u?.[1]&&prev.u[1]!=="serving"?prev.u[1]:"each")]; else if(prev?.u&&!prev.each)food.u=prev.u;   // v153: one serving stays one serving
     if(tot.ml||isDrinkName(name))food.ml=true;
   }else{
     food={n:name,c:"My foods",k:r2(tot.k/q),p:r1((tot.p||0)/q),f:r1((tot.f||0)/q),each:true};
@@ -5539,7 +5539,7 @@ function calEditHtml(x,i){
     <input id="ceName" class="calinput" style="width:100%" value="${escH(name)}" placeholder="What was it?" ${builtin||dish?"disabled":""}>
     ${x.parts?.length?`<div class="cehint" style="margin:8px 0 4px">Made of (change any amount and the totals follow):</div>${cePartsHtml(x.parts)}`:(()=>{const fd=findFood(x.food), pr=fd?.parts; return pr?.length?`<div class="cehint" style="margin:8px 0 4px">Made of${x.parts?"":(fd.partsQ>1?` (for ${fd.partsQ})`:"")}:</div>${partsHtml(pr)}`:"";})()}
     ${x.g>0
-      ? `<div class="cerow">${num("ceG",`Amount (${calEditUnit(x)})`,x.g)}${num("ceK","Total kJ",kj(x.kcal))}</div>
+      ? `<div class="cerow">${q>1?num("ceQ","How many",q):""}${num("ceG",`Amount (${calEditUnit(x)})`,x.g)}${num("ceK","Total kJ",kj(x.kcal))}</div>
     <div class="cerow">${num("ceP","Protein g",x.p!=null?r1(x.p):"","optional")}${num("ceF","Fat g",x.f!=null?r1(x.f):"","optional")}${num("ceC","Carbs g",x.c!=null?r1(x.c):"",cPh)}</div>
     <div class="cehint">Change the amount and the kJ, protein, fat and carbs follow.</div>`
       : `<div class="cerow">${num("ceQ","How many",q)}${num("ceG",`Total ${calEditUnit(x)==="ml"?"ml":"grams"}`,"","optional")}${num("ceK","Total kJ",kj(x.kcal))}</div>
@@ -5585,6 +5585,9 @@ let calEditOrig=null, calEditTyped={};
 function calEditInput(id){
   if(id==="ceK"||id==="ceP"||id==="ceF"||id==="ceC")calEditTyped[id]=true;
   if(id==="ceG")calEditScale();
+  // v158: a counted item with grams: how many sets the grams (6 oysters of 25 g -> 4 is 100 g)
+  if(id==="ceQ"&&calEditOrig?.g>0&&calEditOrig.q>1){const n=parseFloat(document.getElementById("ceQ")?.value),gEl=document.getElementById("ceG");
+    if(n>0&&gEl){gEl.value=gAmt(n*calEditOrig.g/calEditOrig.q);calEditScale();}}
   calEditHint();
 }
 function calEditScale(){
@@ -5599,7 +5602,7 @@ function calEditScale(){
 }
 function calEdit(i){
   const x=i>=0?calDay(selKey).eat[i]:null;
-  calEditOrig=x?{g:+x.g||0,k:+x.kcal||0,p:+x.p||0,f:+x.f||0,c:x.c!=null?+x.c:null,food:x.food}:null; calEditTyped={};
+  calEditOrig=x?{q:x.q||1,g:+x.g||0,k:+x.kcal||0,p:+x.p||0,f:+x.f||0,c:x.c!=null?+x.c:null,food:x.food}:null; calEditTyped={};
   calEditIdx=i;renderCal();if(i>=0){calEditHint();const f=document.getElementById(x.g>0?"ceG":"ceQ");if(f)f.focus();}}
 function calEditHint(){
   const el=document.getElementById("ceEach"); if(!el)return;
@@ -5988,7 +5991,8 @@ const AI_TOOL={
           name:{type:"string",description:"Short name including brand and changes, e.g. 'KFC Original Twister (no garnish, no cheese)'"},
           grams:{type:"number",description:"Total grams eaten for this item (all portions together)"},
           kcal:{type:"number",description:"Total kcal for all portions together"},
-          count:{type:"integer",description:"How many portions or pieces this is, e.g. 2 for '2 x twister', 3 for '3 packs'. Use 1 when it was measured by weight or volume."},
+          count:{type:"integer",description:"How many portions or pieces this is, e.g. 2 for '2 x twister', 3 for '3 packs', 6 for 'half a dozen oysters'. Use 1 when it was measured by weight or volume."},
+          unit:{type:"string",description:"When it is counted, the singular word for one, e.g. 'oyster', 'slice', 'wing', 'piece', 'twister'. Empty string when measured by weight or volume. Keep the count out of the name: the app shows it."},
           protein_g:{type:"number"},
           fat_g:{type:"number"},
           carbs_g:{type:"number"},
@@ -5999,7 +6003,7 @@ const AI_TOOL={
             additionalProperties:false
           }}
         },
-        required:["name","grams","kcal","count","protein_g","fat_g","carbs_g","ingredients"],
+        required:["name","grams","kcal","count","unit","protein_g","fat_g","carbs_g","ingredients"],
         additionalProperties:false
       }},
       source:{type:"string",description:"One short line: where the numbers come from and any assumption made, e.g. 'KFC SA nutrition info, minus garnish and cheese'"},
@@ -6093,7 +6097,7 @@ async function aiLookup(query,prev,feedback){
       const inp=typeof call.input==="string"?JSON.parse(call.input):call.input;
       const items=(inp.items||[]).filter(i=>i&&i.name&&+i.kcal>=0).map(i=>({
         name:String(i.name).slice(0,80), grams:Math.max(0,Math.round(+i.grams||0)), kcal:r2(+i.kcal||0),
-        protein_g:+i.protein_g||0, fat_g:+i.fat_g||0, carbs_g:+i.carbs_g||0, count:Math.max(1,Math.min(50,Math.round(+i.count||1))),
+        protein_g:+i.protein_g||0, fat_g:+i.fat_g||0, carbs_g:+i.carbs_g||0, count:Math.max(1,Math.min(50,Math.round(+i.count||1))), unit:String(i.unit||"").trim().toLowerCase().replace(/[^a-z' -]/g,"").slice(0,20),
         parts:(Array.isArray(i.ingredients)?i.ingredients:[]).filter(x=>x&&x.name).slice(0,20).map(x=>({n:String(x.name).slice(0,80),g:Math.max(0,Math.round(+x.grams||0)),k:Math.round(+x.kcal||0),p:r1(+x.protein_g||0),f:r1(+x.fat_g||0),c:r1(+x.carbs_g||0)}))}));
       if(!items.length)throw new Error("Claude didn't find any food in that. Try again with more detail.");
       const working=Array.isArray(inp.working)?inp.working.map(w=>String(w).slice(0,160)).slice(0,10):[];
@@ -6232,7 +6236,8 @@ function aiRender(){
     ${aiResult.was!=null?`<div class="aisrc">Was ${kj(aiResult.was)} kJ before your note.</div>`:""}
     ${its.map((i,x)=>{aiBase(i);const gr=i.base.grams>0;
       return `<div class="aiitem"><div><div class="fi-n">${escH(i.name)}</div>
-      <div class="aiamt"><input id="aiAmt${x}" class="calinput" type="text" inputmode="decimal" value="${gr?i.grams:(i.count||1)}" oninput="aiAmt(${x})" onfocus="this.select()"> ${gr?(isDrinkName(i.name)?"ml":"g"):"×"}${gr&&i.count>1?` <span class="fi-m2">(${i.count} ×)</span>`:""}</div>
+      <div class="aiamt"><input id="aiAmt${x}" class="calinput" type="text" inputmode="decimal" value="${gr?i.grams:(i.count||1)}" oninput="aiAmt(${x})" onfocus="this.select()"> ${gr?(isDrinkName(i.name)?"ml":"g"):"×"}</div>
+      <div class="fcunits" style="margin-top:6px" id="aiN${x}">${aiCountChips(i,x)}</div>
       <div class="fi-m2" id="aiM${x}">${aiMacros(i)}</div></div>
       <div class="aik" id="aiK${x}">${kj(i.kcal)}</div></div><div id="aiP${x}">${partsHtml(i.parts)}</div>${mealWarnHtml(i.name,i.parts)}`;}).join("")}
     <div class="aisrc">Type how much you had and the numbers follow.</div>
@@ -6251,18 +6256,32 @@ function aiRender(){
 }
 // Your own portion on Claude's estimate: the amount box scales kJ, protein, fat, carbs and ingredients
 function aiBase(i){if(!i.base)i.base={grams:i.grams>0?i.grams:0,count:i.count||1,kcal:i.kcal,protein_g:i.protein_g,fat_g:i.fat_g,carbs_g:i.carbs_g,parts:i.parts};}
+// v158: something counted (6 oysters) gets "how many" chips; the grams follow
+function aiWord(i){return i.unit||fcNameCount(i.name)?.word||fcNameNoun(i.name)||"piece";}
+function aiCounted(i){return i.base?.grams>0&&(i.base.count>1||!!i.unit);}
+function aiCountChips(i,x){
+  if(!aiCounted(i))return "";
+  const b=i.base, per=b.grams/b.count, w=aiWord(i), top=Math.min(24,Math.max(6,b.count));
+  const ns=[...new Set([...Array.from({length:top},(_,j)=>j+1).filter(n=>n<=8||n===top||n%2===0),b.count])].sort((a,c)=>a-c);
+  return ns.map(n=>`<button class="chip ${i.count===n&&Math.abs(i.grams-n*per)<0.6?"on":""}" onclick="aiCount(${x},${n})">${n} ${n>1?fcPlural(w):w} · ${gAmt(n*per)} ${isDrinkName(i.name)?"ml":"g"}</button>`).join("");
+}
+function aiCount(x,n){
+  const i=aiResult?.items[x], el=document.getElementById("aiAmt"+x); if(!i||!el)return;
+  el.value=gAmt(n*i.base.grams/i.base.count); aiAmt(x);
+}
 function aiMacros(i){return `${Math.round(i.protein_g)} g protein · ${Math.round(i.fat_g)} g fat · ${Math.round(i.carbs_g)} g carbs`;}
 function aiAmt(x){
   const i=aiResult?.items[x], el=document.getElementById("aiAmt"+x); if(!i||!el)return;
   const v=parseFloat(el.value.replace(",",".")); if(!(v>0))return;
   const b=i.base, r=b.grams>0?v/b.grams:v/b.count;
-  if(b.grams>0)i.grams=Math.round(v*10)/10; else i.count=v;
+  if(b.grams>0){i.grams=Math.round(v*10)/10;if(aiCounted(i))i.count=Math.max(1,Math.round(v/(b.grams/b.count)));}else i.count=v;
   i.kcal=b.kcal*r; i.protein_g=b.protein_g*r; i.fat_g=b.fat_g*r; i.carbs_g=b.carbs_g*r;
   if(b.parts?.length)i.parts=b.parts.map(o=>{const n={...o};["g","k","p","f","c"].forEach(k=>{if(typeof o[k]==="number")n[k]=Math.round(o[k]*r*10)/10;});return n;});
   document.getElementById("aiM"+x).innerHTML=aiMacros(i);
   document.getElementById("aiK"+x).textContent=kj(i.kcal);
   document.getElementById("aiP"+x).innerHTML=partsHtml(i.parts);
   document.getElementById("aiTot").textContent=kj(aiResult.items.reduce((t,o)=>t+o.kcal,0));
+  const nEl=document.getElementById("aiN"+x); if(nEl)nEl.innerHTML=aiCountChips(i,x);
 }
 const AI_CONF={official:"✓ The brand's own numbers",adjusted:"✓ The brand's numbers, adjusted for your changes",rough:"⚠ No official numbers found, so this is a rough estimate"};
 // The ingredients of a dish, kept for reference
@@ -6324,12 +6343,13 @@ function aiAddAll(){
   const day=calDay(selKey);
   aiResult.items.forEach(i=>{
     const q=i.count||1;
+    if(q>1&&i.grams>0){const w=aiWord(i);i.name=fcStripCount(i.name);i.word=w;}   // v158: saved per piece, so the count leaves the name
     const ent={kcal:i.kcal,label:i.name,food:i.name,p:r1(i.protein_g),f:r1(i.fat_g),c:r1(i.carbs_g),ai:true,q,
       unit:{kcal:i.kcal/q,p:i.protein_g/q,f:i.fat_g/q,c:i.carbs_g/q}};
     if(i.grams>0){ent.g=i.grams;ent.unit.g=i.grams/q;if(isDrinkName(i.name))ent.ml=true;}
     if(i.parts?.length)ent.parts=i.parts;
     if(aiResult.logId)ent.aiLog=aiResult.logId;
-    if(remember){rememberParts(i);rememberFood(i.name,{k:i.kcal,g:i.grams,p:i.protein_g,f:i.fat_g,c:i.carbs_g,parts:i.parts},q,null);}
+    if(remember){rememberParts(i);rememberFood(i.name,{k:i.kcal,g:i.grams,p:i.protein_g,f:i.fat_g,c:i.carbs_g,parts:i.parts,word:i.word},q,null);}
     else if(!findFood(i.name))delete ent.food;
     day.eat.push(ent);
   });
@@ -6552,15 +6572,27 @@ const FC_COUNT_END="(?=\\s*(?:$|[),;]))";
 function fcNameCount(n){
   let m=new RegExp("(\\d+)\\s*(?:of|/|out of)\\s*(\\d+)\\s*("+FC_UNIT_WORDS+")\\b"+FC_COUNT_END,"i").exec(n||"");
   if(m)return {n:+m[1],of:+m[2],word:fcSingular(m[3])};
+  // v158: "half dozen" / "a dozen" oysters: 6 or 12 of what the name starts with
+  m=/\b(half\s+(?:a\s+)?)?dozen\b/i.exec(n||"");
+  if(m)return {n:m[1]?6:12,word:fcNameNoun(n)||"piece"};
   m=new RegExp("(\\d+)\\s*(?:x\\s*)?("+FC_UNIT_WORDS+")\\b"+FC_COUNT_END,"i").exec(n||"");
   if(m)return {n:+m[1],word:fcSingular(m[2])};
   return null;
+}
+// v158: what one of a counted food is called, from its first word when that is a plural ("Oysters, raw" -> oyster)
+function fcNameNoun(n){const w=/^\s*([a-z]{4,})s\b/i.exec(n||"");return w&&!/(ss|us|is)$/i.test(w[1]+"s")?fcSingular(w[1]+"s"):null;}
+// v158: the name without its count ("Oysters, raw (Pacific, half dozen)" -> "Oysters, raw (Pacific)"), for a food saved per piece
+function fcStripCount(n){
+  let t=String(n||"").replace(/(?:,\s*|\s+)?\b(?:a\s+)?(?:half\s+(?:a\s+)?)?dozen\b/i,"")
+    .replace(new RegExp("(?:,\\s*|\\s+)?\\b\\d+\\s*(?:x\\s*)?(?:"+FC_UNIT_WORDS+")\\b"+FC_COUNT_END,"i"),"");
+  t=t.replace(/\(\s*,\s*/g,"(").replace(/\s*,\s*\)/g,")").replace(/\(\s*\)/g,"").replace(/\s{2,}/g," ").replace(/[\s,]+$/,"").trim();
+  return t||String(n||"");
 }
 // A saved food's portion: its weight, its name (slice, piece, portion) and how many make the whole
 function fcPortion(f){
   const c=fcNameCount(f.n);
   if(f.u&&f.u[0]>0){
-    const word=c?c.word:(f.u[1]==="each"?"portion":f.u[1]);
+    const word=c?c.word:(f.u[1]==="each"?fcNameNoun(f.n)||"portion":f.u[1]);
     // v156: a serving of "White bread, 2 slices" is the 2 slices (80 g), so one slice is 40 g.
     // v157: only a "serving" (an ingredient's amount in its dish, a weight in the name) is the whole named count.
     // "each" (rememberFood with more than one eaten) and a piece word ("slice") are already one piece.
@@ -8154,7 +8186,7 @@ const GYM_VIEWS=["gym","plan","train","lib","prog","history","equip","weigh"];
 const TITLES={gym:["Gym",""],plan:["Gym",""],train:["Gym",""],lib:["Gym",""],prog:["Gym",""],
  timer:["Food","Track your kJ against a daily target"],
  history:["Gym",""],equip:["Gym",""],weigh:["Gym",""],
- data:["Save & Settings","Backup your data · v157"]};
+ data:["Save & Settings","Backup your data · v158"]};
 let lastView="gym";
 function toggleSettings(){
   const onSettings=document.getElementById("v-data").classList.contains("on");
